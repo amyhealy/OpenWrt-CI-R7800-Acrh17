@@ -43,15 +43,18 @@ UPDATE_PACKAGE() {
 # 调用示例
 # UPDATE_PACKAGE "luci-app-oaf" "destan19/OpenAppFilter" "master" "" "open-app-filter oaf"
 
-# argon 主题锁定版本（feeds 里的版本更新较快，锁死便于复现）
-#从 v3 起主题自带设置页 / RPC / 图标，官方明确要求：不要再 clone 旧的
-#luci-app-argon-config，否则会和主题抢同一批文件（APK 报 trying to overwrite）。
-UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "v3.2.1"
+# 主题 argon：锁定官方 tag v2.4.8（annotated tag → 提交 9f5d1e7，
+# PKG_VERSION 2.4.8 / PKG_RELEASE 20261008）。用 tag 而非分支，上游分支再动也不会漂移。
+# v2 系列没有把设置页做进主题本体，必须配 luci-app-argon-config v2.5.0-beta.1 一起用；
+# 这是 v3（3.2.1）之前一直被验证的组合，配色 / 壁纸 / 透明度都在 config 包里调。
+UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "v2.4.8"
+UPDATE_PACKAGE "argon-config" "jerrykuku/luci-app-argon-config" "v2.5.0-beta.1"
 
 # 让 argon 主题真正替换 feeds 里的版本
 # UPDATE_PACKAGE 只是把仓库 clone 到构建根目录，而 OpenWrt 只扫描 ./package
 # 与 ./package/feeds，所以必须手动移进 ./package，锁定版本才会生效。
-for ARGON_PKG in luci-theme-argon; do
+# feeds/luci 里自带的 luci-theme-argon 是 3.x，不删掉会与锁定版本同名冲突。
+for ARGON_PKG in luci-theme-argon luci-app-argon-config; do
 	[ -d "./$ARGON_PKG" ] || continue
 	rm -rf "./feeds/luci/themes/$ARGON_PKG" \
 		"./feeds/luci/applications/$ARGON_PKG" \
@@ -61,6 +64,17 @@ for ARGON_PKG in luci-theme-argon; do
 	mv -f "./$ARGON_PKG" "./package/$ARGON_PKG"
 	echo "argon: $ARGON_PKG taken from clone -> package/$ARGON_PKG"
 done
+
+# DDNSTO（linkease 官方仓库）：一个仓库里同时有 ddnsto 后端和 luci-app-ddnsto，
+# feeds 里没有，整仓克隆到 ./package/ddnsto 即可——OpenWrt 会按
+# package/<组>/<包>/Makefile 两层结构扫到里面的两个包。
+if [ ! -d "./package/ddnsto" ]; then
+	git clone --depth=1 --single-branch --branch main \
+		https://github.com/linkease/ddnsto-openwrt-package.git "./package/ddnsto" \
+		|| echo "!! ddnsto clone failed; luci-app-ddnsto will be missing"
+else
+	echo "./package/ddnsto already exists; skip cloning DDNSTO"
+fi
 
 # 需要代理插件时取消下面两行注释（注意 128M NAND 的空间）
 # UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"

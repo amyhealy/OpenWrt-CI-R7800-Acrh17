@@ -51,12 +51,11 @@ jobs:
       WRT_CONFIG: ${{inputs.CONFIG}}
       #默认主题
       WRT_THEME: argon
-      #默认主机名
-      WRT_NAME: OWRT
-      #默认WIFI名称
-      WRT_SSID: OWRT
-      #默认WIFI密码
-      WRT_WORD: 12345678
+      #默认主机名（与主工作流一致：ipq806x=r7800 / ipq40xx=Acrh17；TEST 只出配置，取哪个都不影响）
+      WRT_NAME: ${{ contains(inputs.CONFIG, 'IPQ806X') && 'r7800' || 'Acrh17' }}
+      #无线使用源码默认配置，不再注入 SSID/密码，入参保留仅为兼容 WRT-CORE 签名
+      WRT_SSID: ''
+      WRT_WORD: ''
       #默认地址
       WRT_IP: 192.168.10.1
       #默认密码，仅作提示，修改无用

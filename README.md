@@ -22,7 +22,7 @@ ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / R
 .github/scripts/     宿主机构建环境准备（Go bootstrap、Python PGO）
 Config/              编译配置：GENERAL.txt 公共部分，两台设备各一份
 Scripts/             Settings.sh（改默认值）、Packages.sh（换包/锁版本）、Handles.sh（小修补）
-files/               直接覆盖进固件的文件（首启兜底改 WIFI）
+files/               直接覆盖进固件的文件（当前为空，wifi 已改用源码默认值）
 ```
 
 ## 使用方法
@@ -36,10 +36,12 @@ files/               直接覆盖进固件的文件（首启兜底改 WIFI）
 
 ## 常用自定义
 
-- **改 IP / 主机名 / WIFI**：编辑 `.github/workflows/OpenWrt-CI.yml` 里 `with:` 下的 `WRT_IP`、`WRT_NAME`、`WRT_SSID`、`WRT_WORD`。
+- **改 IP**：编辑 `.github/workflows/OpenWrt-CI.yml` 里 `with:` 下的 `WRT_IP`（默认 `192.168.10.1`）。
+- **改主机名**：改矩阵里每台设备的 `HOST` 字段——R7800 是 `r7800`，ACRH17 是 `Acrh17`。
+- **无线**：用源码默认配置，不做任何注入（2.4G/5G 分别是 `ImmortalWrt` / `ImmortalWrt-5G`，默认未设密码即开放网络），首启后自己设。
 - **加减插件**：改 `Config/GENERAL.txt`；只想临时试一个包，手动运行时在 `PACKAGE` 输入框里写 `CONFIG_PACKAGE_luci-app-xxx=y`（多行用换行分隔）。
 - **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`。默认 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 分支（内核 6.12，官方稳定分支）。`WRT-TEST` 里可以直接试 `VIKINGYFY/immortalwrt` + `owrt`。
-- **换主题**：改 `WRT_THEME`，并在 `Scripts/Packages.sh` 里加上对应主题的 `UPDATE_PACKAGE`。当前只锁定了 argon v3.2.1。
+- **换主题**：改 `WRT_THEME`，并在 `Scripts/Packages.sh` 里加上对应主题的 `UPDATE_PACKAGE`。当前锁 argon `v2.4.8` + `luci-app-argon-config v2.5.0-beta.1`。
 
 ## 刷机提示
 
@@ -52,7 +54,10 @@ files/               直接覆盖进固件的文件（首启兜底改 WIFI）
 - 每天构建会先清理旧 Release，保留最近 2 个；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
 - 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-nodocker-` 标识和编译时间。
 - 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
-- 主题锁的是 argon **v3.2.1**，v3 起设置页/RPC/图标都由主题自带，所以 `luci-app-argon-config` 必须保持关闭，否则两个包会抢同一批文件导致打包失败（上游 docs 明确要求）。
+- 主题锁的是 argon **v2.4.8**，设置页来自 `luci-app-argon-config v2.5.0-beta.1`（v2 系列主题本体不含设置页，两个包必须同时装）。配色补丁改的是 `luci-app-argon-config/root/etc/config/argon`。
+- **ACRH17 的镜像上限已被放开**：`ipq40xx/image/generic.mk` 里 `IMAGE_SIZE := 20439364`（19.49 MiB）是 ASUS 原厂 Web 升级页的上限，不是闪存容量；该机 DTS 的 ubi 分区是 124 MiB，sysupgrade 写的就是这个卷。`Scripts/Settings.sh` 构建时改成 `130023424`，否则 samba4 / openclash / homeproxy 这套插件根本装不下（check-size 会直接删镜像）。代价：镜像不能再从 ASUS 原厂 Web 页面刷，必须走 initramfs → sysupgrade。
+- **nlbwmon 只统计 DHCP 静态租约里的终端**：`Scripts/Settings.sh` 在构建时改写 `luci-app-nlbwmon` 的 `display.js`，在 `query()` 入口按 `/etc/config/dhcp` 的 `config host` 过滤，并隐藏 MAC 全零的「其他」行。一条静态租约都没配时不过滤。
+- ACRH17 的 SMB 现在用 `luci-app-samba4`（原来因为 19.49 MiB 上限才退到 ksmbd，上限放开后不再需要）。
 - `Config/PRIVATE.txt`、`Scripts/PRIVATE.sh` 为个人私有配置预留（不提交也能正常构建）。
 
 ## 致谢

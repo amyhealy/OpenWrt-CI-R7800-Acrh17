@@ -149,9 +149,10 @@ jobs:
       - name: Check Scripts
         run: |
           # Windows 下提交的脚本可能是 CRLF，必须先归一化
-          find ./Scripts ./files ./Config -type f \( -name "*.sh" -o -name "*.txt" \) -exec dos2unix {} \; || true
-          find ./Scripts ./files ./.github/scripts -type f -name "*.sh" -exec chmod +x {} \; || true
-          chmod +x ./files/etc/uci-defaults/* || true
+          #（files/ 目录已清空——无线改用源码默认值，不再往里放 uci-defaults）
+          find ./Scripts ./Config -type f \( -name "*.sh" -o -name "*.txt" \) -exec dos2unix {} \; || true
+          find ./Scripts ./.github/scripts -type f -name "*.sh" -exec chmod +x {} \; || true
+          [ -d ./files ] && find ./files -type f -exec chmod +x {} \; 2>/dev/null || true
 
       - name: Restore Build Cache
         id: cache-restore
@@ -211,6 +212,16 @@ jobs:
           for P in luci luci-theme-$WRT_THEME; do
             if ! grep -qx "CONFIG_PACKAGE_$P=y" .config; then
               echo "::warning::CONFIG_PACKAGE_$P was dropped by defconfig"
+            fi
+          done
+
+          # nlbwmon 本体和它的 LuCI 前端必须都落进 final .config：本体被 defconfig
+          # 丢掉时前端还会在，页面能打开但一条数据都没有，最难查。这里早失败。
+          grep -E '^CONFIG_PACKAGE_(luci-app-nlbwmon|nlbwmon)=' .config || true
+          for P in luci-app-nlbwmon nlbwmon; do
+            if ! grep -qx "CONFIG_PACKAGE_$P=y" .config; then
+              echo "::error::CONFIG_PACKAGE_$P was dropped by defconfig"
+              exit 1
             fi
           done
 
@@ -295,16 +306,18 @@ jobs:
 
             登录地址：${{env.WRT_IP}}
             登录密码：${{env.WRT_PW}}
+            主机名：${{env.WRT_NAME}}
 
-            WIFI名称：${{env.WRT_SSID}}
-            WIFI密码：${{env.WRT_WORD}}
+            无线：使用源码默认配置（2.4G/5G 为 ImmortalWrt / ImmortalWrt-5G，
+            默认未设密码即开放网络）。首次登录后请在「网络 → 无线」自行设置 SSID 与密码。
 
             内核版本：${{env.WRT_KVER}}
             插件列表：${{env.WRT_LIST}}
 
             ----
             R7800：原厂固件刷 factory.img；已刷 OpenWrt 用 sysupgrade.bin。
-            ACRH17：原厂固件需先刷 initramfs-kernel 过渡，再 sysupgrade。
+            ACRH17：原厂固件需先刷 initramfs-kernel 过渡，再 sysupgrade
+            （镜像上限已按 124 MiB 的 ubi 卷放开，ASUS 原厂 Web 升级页会拒收，必须走这条路径）。
 
   cache-rollover:
     name: Roll cache generations
