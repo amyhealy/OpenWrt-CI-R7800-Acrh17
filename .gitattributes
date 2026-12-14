@@ -1,0 +1,9 @@
+# 仓库在 Windows 下编辑时，Git 默认会把 LF 换成 CRLF，
+# 而 shell 脚本 / 工作流 / 配置文件带 CRLF 会直接构建失败。
+* text=auto eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.txt text eol=lf
+*.patch text eol=lf
+files/** text eol=lf
+Scripts/** text eol=lf
