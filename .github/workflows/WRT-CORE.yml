@@ -226,13 +226,19 @@ jobs:
           done
 
           # luci-app-cpufreq 由 target DEFAULT_PACKAGES 默认带入（ipq806x / ipq40xx
-          # 都是），Scripts/Settings.sh 里用 =n 覆盖。这里确认覆盖没被 defconfig 翻回去。
-          # 注意只关前端页面，内核 cpufreq 驱动/调速器不受影响。
-          if grep -qx "CONFIG_PACKAGE_luci-app-cpufreq=y" .config; then
-            echo "::error::luci-app-cpufreq is still enabled; =n override did not stick"
+          # 都是），Scripts/Settings.sh 把它从 DEFAULT_PACKAGES 里摘掉并显式关掉。
+          # 这里同时断言两件事：前端不能以 y 或 m 残留，cpufreq 本体必须还是 y
+          # （只写 =n 时 DEFAULT_PACKAGES 会把前端改回 m，连带 cpufreq 降成 m、
+          # 固件里就查不到 cpufreq 了）。
+          if grep -qE "^CONFIG_PACKAGE_luci-app-cpufreq=[ym]" .config; then
+            echo "::error::luci-app-cpufreq still enabled (y/m); DEFAULT_PACKAGES removal failed"
             exit 1
           fi
-          echo "config check: luci-app-cpufreq disabled (kernel cpufreq kept)"
+          if ! grep -qx "CONFIG_PACKAGE_cpufreq=y" .config; then
+            echo "::error::CONFIG_PACKAGE_cpufreq is not y; cpufreq would be missing from image"
+            exit 1
+          fi
+          echo "config check: luci-app-cpufreq off, cpufreq=y kept"
 
       - name: Download Packages
         if: ${{ !inputs.WRT_TEST }}

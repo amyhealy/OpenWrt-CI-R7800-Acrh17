@@ -43,17 +43,37 @@ echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
 #才是完整一套：设置页在 config 包里，主题本体不内置。
 echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
 
-#cpufreq：只关 LuCI 调频页面，内核侧 cpufreq 一律保留
+#cpufreq：只关 LuCI 调频页面，内核/用户态 cpufreq 一律保留
 # ---------------------------------------------------------------------------
 #luci-app-cpufreq 不是我们主动装的，是 ImmortalWrt 的 target DEFAULT_PACKAGES
 #默认带进来的（target/linux/ipq806x/Makefile 与 ipq40xx/Makefile 都是
-#"... automount autocore luci-app-cpufreq"）。这里用显式 =n 覆盖掉它，
-#只去掉「系统 → CPU 频率调节」这个 LuCI 页面。
-#cpufreq 本体不受影响：CPU 调频驱动（cpufreq-dt / qcom nvmem）、调速器
-#（schedutil/ondemand/performance 等）和 /sys/devices/system/cpu/cpufreq
-#都是 target 内核 config 里内建的，没有独立 kmod 包，关前端不会动它们。
+#"... automount autocore luci-app-cpufreq"）。
+#
+#只在 .config 里写 CONFIG_PACKAGE_luci-app-cpufreq=n 不够：DEFAULT_PACKAGES 会同时
+#生成 CONFIG_DEFAULT_luci-app-cpufreq=y / CONFIG_MODULE_DEFAULT_...=y，defconfig
+#会把 =n 改写回 =m，连带它依赖的 cpufreq 也从 y 降成 m —— 结果 luci 页面没了，
+#cpufreq 本体也没进固件（manifest 里查不到 cpufreq 这一行）。
+#所以直接从 target 的 DEFAULT_PACKAGES 行里把这个词摘掉，再显式钉住 cpufreq=y。
+for TMK in ./target/linux/ipq806x/Makefile ./target/linux/ipq40xx/Makefile; do
+	[ -f "$TMK" ] || continue
+	if grep -q "luci-app-cpufreq" "$TMK"; then
+		sed -i 's/ *luci-app-cpufreq//' "$TMK"
+		if grep -q "luci-app-cpufreq" "$TMK"; then
+			echo "!! $(basename $(dirname "$TMK")): luci-app-cpufreq still in DEFAULT_PACKAGES"
+		else
+			echo "target: $(basename $(dirname "$TMK")) DEFAULT_PACKAGES -= luci-app-cpufreq"
+		fi
+	fi
+done
+
+#只去掉「系统 → CPU 频率调节」这个 LuCI 页面
 echo "CONFIG_PACKAGE_luci-app-cpufreq=n" >> ./.config
-echo "cpufreq: luci-app-cpufreq disabled, kernel cpufreq (drivers/governors) kept"
+echo "CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn=n" >> ./.config
+#cpufreq 本体必须留着：ImmortalWrt 的 package/emortal/cpufreq 提供调速器初始化和
+#/etc/config/cpufreq，内核侧 cpufreq 驱动（cpufreq-dt / qcom nvmem）也在 target
+#内核 config 里内建。显式 =y 防止被上面关掉的 luci 前端连带降级。
+echo "CONFIG_PACKAGE_cpufreq=y" >> ./.config
+echo "cpufreq: luci-app-cpufreq disabled, cpufreq (governor init + kernel drivers) kept"
 
 #引入私有扩展配置
 if [ -f "$GITHUB_WORKSPACE/Config/PRIVATE.txt" ]; then
