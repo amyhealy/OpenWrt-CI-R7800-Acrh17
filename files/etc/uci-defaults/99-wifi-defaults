@@ -1,0 +1,22 @@
+#!/bin/sh
+# 首启兜底：如果 /etc/config/wireless 已经生成（出厂默认值），
+# 就把 SSID / 密码改成编译时指定的值。
+# 主路径是 /etc/config/router-tool 的 defaults 段（mac80211.uc 生成配置时读取），
+# 这个脚本只处理「配置已存在」的情况，两者结果一致。
+
+[ -f /etc/config/wireless ] || exit 0
+uci -q get 'wireless.@wifi-iface[0]' >/dev/null 2>&1 || exit 0
+
+WRT_SSID='@@WRT_SSID@@'
+WRT_WORD='@@WRT_WORD@@'
+
+i=0
+while uci -q get "wireless.@wifi-iface[$i]" >/dev/null 2>&1; do
+	uci -q set "wireless.@wifi-iface[$i].ssid=$WRT_SSID"
+	uci -q set "wireless.@wifi-iface[$i].key=$WRT_WORD"
+	uci -q set "wireless.@wifi-iface[$i].encryption=psk2+ccmp"
+	i=$((i + 1))
+done
+
+uci -q commit wireless
+exit 0

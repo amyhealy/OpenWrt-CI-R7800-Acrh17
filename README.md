@@ -1,0 +1,57 @@
+# OpenWrt-CI-r7800-acrh17-nodocker
+
+基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
+
+参考 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker) 的项目结构改写，把编译目标换成了 ipq806x / ipq40xx 这两台设备。
+
+## 设备对照
+
+| 设备 | target / subtarget | 配置符号 | 无线 |
+| --- | --- | --- | --- |
+| Netgear Nighthawk X4S R7800 | `ipq806x/generic` | `netgear_r7800` | QCA9984 ×2（2.4G/5G 各一路，ath10k-ct） |
+| ASUS RT-ACRH17 | `ipq40xx/generic` | `asus_rt-ac42u` | QCA4019（2.4G）+ QCA9984（5G） |
+
+ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / RT-AC2200 是同一块板子），固件文件名里出现 `asus_rt-ac42u` 是正常的。
+
+## 目录说明
+
+```
+.github/workflows/   工作流：OpenWrt-CI（主）、WRT-CORE（公用核心）、WRT-TEST、Auto-Clean、Cache-Clean
+.github/scripts/     宿主机构建环境准备（Go bootstrap、Python PGO）
+Config/              编译配置：GENERAL.txt 公共部分，两台设备各一份
+Scripts/             Settings.sh（改默认值）、Packages.sh（换包/锁版本）、Handles.sh（小修补）
+files/               直接覆盖进固件的文件（首启兜底改 WIFI）
+```
+
+## 使用方法
+
+1. 把整个目录推到 GitHub 新仓库。**仓库名建议 `OpenWrt-CI-r7800-acrh17-nodocker`** —— GitHub 仓库名不允许出现 `/`，所以两台设备用 `-` 并列。
+2. 仓库 `Settings → Actions → General → Workflow permissions` 选 **Read and write**（发 Release、清缓存需要）。
+3. `Actions → OpenWrt-CI → Run workflow` 手动跑一次；或等每天的定时任务（北京时间 05:21，先由 Auto-Clean 清旧包再编译）。
+4. 编完在 `Releases` 里下载。
+
+首次编译（无缓存）大约 3~5 小时；有 ccache 缓存后通常 40~70 分钟。两台设备并行编译，互不影响。
+
+## 常用自定义
+
+- **改 IP / 主机名 / WIFI**：编辑 `.github/workflows/OpenWrt-CI.yml` 里 `with:` 下的 `WRT_IP`、`WRT_NAME`、`WRT_SSID`、`WRT_WORD`。
+- **加减插件**：改 `Config/GENERAL.txt`；只想临时试一个包，手动运行时在 `PACKAGE` 输入框里写 `CONFIG_PACKAGE_luci-app-xxx=y`（多行用换行分隔）。
+- **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`，默认 `VIKINGYFY/immortalwrt` 的 `owrt` 分支。
+- **换主题**：改 `WRT_THEME`（argon / kucat / shadcn 等，需在 `Scripts/Packages.sh` 里有对应包）。
+
+## 刷机提示
+
+- **R7800**：原厂固件用 `*-factory.img`（Web 后台直接刷）；已经是 OpenWrt 的用 `*-sysupgrade.bin`。
+- **ACRH17**：原厂固件不能直接刷 sysupgrade，要先用 `*-initramfs-kernel.bin` 过渡（TFTP 救援模式上传），进系统后再刷 `*-sysupgrade.bin`。
+- 默认地址 `192.168.10.1`，首次登录无密码，进后台自行设置。
+
+## 几点说明
+
+- 每天构建会先清理旧 Release，保留最近 2 个；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
+- 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-nodocker-` 标识和编译时间。
+- 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
+- `Config/PRIVATE.txt`、`Scripts/PRIVATE.sh` 为个人私有配置预留（不提交也能正常构建）。
+
+## 致谢
+
+项目骨架来自 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker)，上游为 [VIKINGYFY/openwrt-ci](https://github.com/vikingyfy/openwrt-ci)，MIT 许可。

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+name: Auto-Clean
+
+on:
+  #自动清理：每天早上 5:21（北京时间），清理完成后由 OpenWrt-CI 接手编译
+  schedule:
+    - cron: 21 21 * * *
+  #手动清理
+  workflow_dispatch:
+
+permissions: write-all
+
+jobs:
+  auto_clean:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old Releases and Workflows
+        uses: ophub/delete-releases-workflows@main
+        with:
+          gh_token: ${{secrets.GITHUB_TOKEN}}
+          delete_releases: true
+          # 保留最近 2 个 Release，新固件编译失败时还有上一版可用
+          releases_keep_latest: 2
+          delete_tags: true
+          delete_workflows: true
+          workflows_keep_day: 1
