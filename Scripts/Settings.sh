@@ -11,8 +11,15 @@ find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "s/luci-the
 #修改 LuCI 刷机页里提示的默认 IP
 find ./feeds/luci/modules/luci-mod-system/ -type f -name "flash.js" -exec sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" {} + 2>/dev/null || true
 
-#在 LuCI 版本号后追加编译标识，方便核对是哪一次构建
-find ./feeds/luci/modules/luci-mod-status/ -type f -name "10_system.js" -exec sed -i "s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g" {} + 2>/dev/null || true
+#固件版本字符串保持源码原样
+# ---------------------------------------------------------------------------
+#状态页的版本号原样输出「ImmortalWrt 25.12-SNAPSHOT r0-<commit> / LuCI
+#openwrt-25.12 branch <version>」，不再往末尾追加 "<仓库所有者>-<编译时间>"。
+#以前这里给 luci-mod-status 的 10_system.js 打过 sed：
+#  s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g
+#于是版本尾巴变成 "... ~4b4ebd8 / amyhealy-26.12.14-15.00.51"。
+#要核对是哪一次构建，看固件文件名和 Release 标签就够了，版本页不再掺进去。
+echo "version: LuCI version string left untouched (no build mark appended)"
 
 #无线：保持源码默认，不做任何注入
 #ImmortalWrt 25.12 的默认无线由 package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc
@@ -35,6 +42,18 @@ echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
 #argon 锁在 v2.4.8（见 Scripts/Packages.sh），配上 luci-app-argon-config v2.5.0-beta.1
 #才是完整一套：设置页在 config 包里，主题本体不内置。
 echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
+
+#cpufreq：只关 LuCI 调频页面，内核侧 cpufreq 一律保留
+# ---------------------------------------------------------------------------
+#luci-app-cpufreq 不是我们主动装的，是 ImmortalWrt 的 target DEFAULT_PACKAGES
+#默认带进来的（target/linux/ipq806x/Makefile 与 ipq40xx/Makefile 都是
+#"... automount autocore luci-app-cpufreq"）。这里用显式 =n 覆盖掉它，
+#只去掉「系统 → CPU 频率调节」这个 LuCI 页面。
+#cpufreq 本体不受影响：CPU 调频驱动（cpufreq-dt / qcom nvmem）、调速器
+#（schedutil/ondemand/performance 等）和 /sys/devices/system/cpu/cpufreq
+#都是 target 内核 config 里内建的，没有独立 kmod 包，关前端不会动它们。
+echo "CONFIG_PACKAGE_luci-app-cpufreq=n" >> ./.config
+echo "cpufreq: luci-app-cpufreq disabled, kernel cpufreq (drivers/governors) kept"
 
 #引入私有扩展配置
 if [ -f "$GITHUB_WORKSPACE/Config/PRIVATE.txt" ]; then
@@ -76,37 +95,70 @@ if [ -f "$AC42U_MK" ] && grep -q "define Device/asus_rt-ac42u" "$AC42U_MK"; then
 	fi
 fi
 
-# nlbwmon：只统计 DHCP 静态租约里的终端
+# nlbwmon：只统计 DHCP 静态租约里的终端，表里不再出现「其他」
 # ---------------------------------------------------------------------------
-# 现象一：主机表里什么都有——访客随手连上来的设备、休眠后 ARP 过期的终端、
-# 路由器自身和上游侧的地址，末尾还有一条归不了类的「其他」。真正要看的其实
-# 是自己在「网络 → DHCP/DNS → 静态地址分配」里登记过的那几台。
+#三项目标：
+# 1) 主机表 / 协议表 / IPv6 表 / 明细弹窗只统计「网络 → DHCP/DNS → 静态地址分配」
+#    里登记过的终端；
+# 2) 不再出现 IP 列写着「其他」的那一行（MAC 全零的无归属记录：休眠设备、ARP
+#    过期、路由器自身和上游侧流量都堆在这条上）；
+# 3) 同一台设备挂多块网卡时，每块网卡的 IPv6 流量都要算进来，而不是只剩 IPv4。
 #
-# nlbwmon 本体没有白名单：它的归属键是 MAC，只要 conntrack 里有流量就记账，
-# 连 dhcp 配置都不读。能改的只有前端取数这一层——display.js 的 query() 是主机表、
-# 协议表、IPv6 表、明细弹窗共用的唯一取数入口，在它循环开头按白名单筛一遍，
-# 四处显示和合计就自动是同一个口径。
+#为什么只能改前端：nlbwmon 本体按 MAC 记账，没有白名单，连 dhcp 配置都不读。
+#能统一口径的只有 display.js 的 query()——主机表、协议表、IPv6 表、明细弹窗共用
+#这一个取数入口，在循环开头筛一遍，四处显示和合计自动是同一个口径。
 #
-# 白名单取 /etc/config/dhcp 里的 config host：记录的 IP 命中租约的 ip，或者
-# MAC 命中租约的 mac 才留下。带上 MAC 是为了让同一台设备走 IPv6 的流量也算在
-# 它头上，不至于只绑了 IPv4 地址就把 IPv6 整段丢掉。一条静态租约都没配时不过滤
-# （照旧列出全部终端）。
+#多 MAC 的两个坑（第 3 点）：
+# a) uci 里一个 host 可以写 option mac 'aa:..' 'bb:..'，RPC 这时返回数组，直接
+#    String() 会拼成 "aa:..,bb:.." 这种假 MAC，两块网卡都匹配不上。统一用
+#    [].concat 摊平再切。
+# b) 更常见的是租约只登记了当次 DHCP 请求的那个 MAC：另一块网卡（或手机随机 MAC）
+#    的 IPv6 记录 MAC 不同、IPv6 地址也跟 IPv4 不同源，单靠白名单永远匹配不到，
+#    表现就是「这台机器没有 IPv6 流量」。这里把 record(family,mac,ip) 与 LuCI
+#    host hints(MAC → ipv4/ipv6) 当成一张二部图，以租约里的 IP/MAC 为种子做连通
+#    扩散，同一连通分量里的 IP 和 MAC 全部保留——「同一 IP 多个 MAC」也一并覆盖。
 #
-# MAC 这一侧有个坑：一个 host 可以绑多块网卡（option mac 'aa:..' 'bb:..'），
-# uci RPC 这时返回的是数组。直接 String() 会被逗号拼成 "aa:..,bb:.." 这么一条
-# 假 MAC，白名单里永远匹配不上，于是绑了两块网卡的机器只剩 IPv4 的 IP 命中，
-# IPv6 那条全被滤掉（表现为「这台机器没有 IPv6 流量」）。必须 [].concat 摊平。
-#
-# 现象二：主机表的"IP"列时不时显示成「其他」，点开也只有一堆混在一起的流量。
-# nlbwmon 按 MAC 归属终端，ARP / 邻居表查不到就写 00:00:00:00:00:00——设备休眠、
-# ARP 过期、NUD 掉到 STALE、路由器自身或上游侧地址都会命中。这类行没有归属，
-# 直接整行不显示（表格、两张饼图和合计都吃同一份 hostData，一次全都去掉）。
-#
-# 说明：上游 openwrt-25.12 的 display.js 与 athena 仓库用的那份结构不同
-# （query() 缩进两档、rec.mac.toUpperCase() 出现两处、rDNS 反查已内置），
-# 所以这里按 25.12 的实际文本逐段定位，每段都要求唯一命中。
-# 上游若再改结构，只告警不中断——统计过滤失效不该拖垮整个编译。
+#白名单一条都读不到时不过滤，保持原样列出全部终端，避免前端一片空白。
+#上游若再改结构，只告警不中断——统计口径失效不该拖垮整个编译。
 NLBW_JS=$(find ./feeds/luci -path '*luci-app-nlbwmon/htdocs/luci-static/resources/view/nlbw/display.js' 2>/dev/null | head -n 1)
+
+#ACL：前端要通过 uci RPC 读 /etc/config/dhcp，而 luci-app-nlbwmon 自带的 ACL
+#只放开了 uci ["nlbwmon"]。root 登录时是全权，非 root / 受限会话会被拒，
+#读不到租约就等于不过滤（所有终端连同「其他」都回来了）。这里补上 dhcp 读权限。
+NLBW_ACL=$(find ./feeds/luci -path '*luci-app-nlbwmon/root/usr/share/rpcd/acl.d/*.json' 2>/dev/null | head -n 1)
+if [ -n "$NLBW_ACL" ]; then
+	if python3 - "$NLBW_ACL" <<'PYEOF'
+import json
+import sys
+
+p = sys.argv[1]
+with open(p, encoding='utf-8') as fh:
+    data = json.load(fh)
+
+entry = data.get('luci-app-nlbwmon')
+if not isinstance(entry, dict):
+    raise SystemExit("ERROR: unexpected ACL layout in %s" % p)
+
+block = entry.setdefault('read', {})
+uci = block.setdefault('uci', [])
+if 'dhcp' not in uci:
+    uci.append('dhcp')
+
+with open(p, 'w', encoding='utf-8', newline='') as fh:
+    json.dump(data, fh, indent='\t', ensure_ascii=False)
+    fh.write('\n')
+
+print("nlbwmon: acl uci dhcp read granted (%s)" % p)
+PYEOF
+	then
+		echo "nlbwmon: acl patched for dhcp read"
+	else
+		echo "::warning::nlbwmon: acl not patched; static-lease read may fail for non-root"
+	fi
+else
+	echo "::warning::nlbwmon: acl json not found under feeds/luci"
+fi
+
 if [ -n "$NLBW_JS" ]; then
 	if python3 - "$NLBW_JS" <<'PYEOF'
 import sys
@@ -121,28 +173,128 @@ pairs = [
  """'require dom';
 'require uci';
 """),
-# 1) 模块级状态 + 白名单判定
+# 1) 模块级状态：白名单 + 连通扩散口径 + 租约解析兜底
 ("""let hostNames = {};
 const hostInfo = {};
 """,
  """let hostNames = {};
 /* DHCP 静态租约白名单：{ ip: {...}, mac: {...}, count: n }。
- * null 表示一条都没配（或 uci 读不出来），这时不过滤，保持原样列出全部终端。 */
+ * null 表示一条都没配（或 uci / 配置文件都读不出来），这时不过滤，保持原样。 */
 let staticLeases = null;
+/* 连通扩散后的口径：种子是租约里的 IP/MAC，同一台设备的多块网卡都并进来。 */
+let leaseScope = null;
+let leaseScopeHints = -1;
 
 function isStaticLeaseRecord(columns, record) {
 \tif (!staticLeases)
 \t\treturn true;
 
+\tconst hints = Object.keys(hostInfo).length;
+
+\t/* hostInfo 是异步加载的，加载完要按新的 hints 重建一次口径 */
+\tif (!leaseScope || hints !== leaseScopeHints) {
+\t\tleaseScope = buildLeaseScope(columns);
+\t\tleaseScopeHints = hints;
+\t}
+
 \tconst ip = record[columns.ip] ? String(record[columns.ip]).toLowerCase() : '';
 \tconst mac = record[columns.mac] ? String(record[columns.mac]).toLowerCase() : '';
 
-\treturn !!(staticLeases.ip[ip] || staticLeases.mac[mac]);
+\treturn !!(leaseScope.ip[ip] || leaseScope.mac[mac]);
+}
+
+/* 从静态租约出发，把「同一台设备的其他网卡」一并纳入。
+ *
+ * nlbwmon 按 MAC 归属流量：一台机器既插网线又开无线（或手机用随机 MAC），
+ * 静态租约里只会登记当次 DHCP 请求的那个 MAC，其余 MAC 的 IPv6 流量记在别的
+ * MAC 名下，白名单匹配不上，表现就是「这台机器没有 IPv6 流量」；同一 IP 先后
+ * 换过多块网卡时同理。
+ *
+ * 把流量记录里的 (ip, mac) 与 host hints 的 (ipv4/ipv6, mac) 当作二部图的边，
+ * 以租约里的 IP/MAC 为种子做连通扩散，同一连通分量整体保留。 */
+function buildLeaseScope(columns) {
+\tconst scope = { ip: Object.assign({}, staticLeases.ip), mac: Object.assign({}, staticLeases.mac) };
+\tconst links = [];
+
+\ttry {
+\t\tfor (let rec of trafficData.data) {
+\t\t\tconst ip = rec[columns.ip] ? String(rec[columns.ip]).toLowerCase() : '';
+\t\t\tconst mac = rec[columns.mac] ? String(rec[columns.mac]).toLowerCase() : '';
+
+\t\t\tif (ip && mac)
+\t\t\t\tlinks.push([ip, mac]);
+\t\t}
+\t}
+\tcatch (e) {}
+
+\tfor (let mac in hostInfo) {
+\t\tconst hint = hostInfo[mac];
+
+\t\tif (!hint)
+\t\t\tcontinue;
+
+\t\tfor (let addr of [].concat(hint.ipv4 || [], hint.ipv6 || []))
+\t\t\tif (addr)
+\t\t\t\tlinks.push([String(addr).toLowerCase(), mac.toLowerCase()]);
+\t}
+
+\tfor (let round = 0; round < 16; round++) {
+\t\tlet changed = false;
+
+\t\tfor (let link of links) {
+\t\t\tif (!scope.ip[link[0]] && !scope.mac[link[1]])
+\t\t\t\tcontinue;
+
+\t\t\tif (!scope.ip[link[0]]) { scope.ip[link[0]] = true; changed = true; }
+\t\t\tif (!scope.mac[link[1]]) { scope.mac[link[1]] = true; changed = true; }
+\t\t}
+
+\t\tif (!changed)
+\t\t\tbreak;
+\t}
+
+\treturn scope;
+}
+
+/* uci RPC 没权限时的兜底：直接解析 /etc/config/dhcp。
+ * 只认 config host 段里的 option ip / option mac，多值按 uci 引号切词。 */
+function parseStaticLeases(text) {
+\tconst leases = { ip: {}, mac: {}, count: 0 };
+\tlet inHost = false;
+
+\tfor (let line of String(text || '').split('\\n')) {
+\t\tline = line.trim();
+
+\t\tif (!line || line.charAt(0) === '#')
+\t\t\tcontinue;
+
+\t\tif (/^config\\s+host\\b/.test(line)) { inHost = true; continue; }
+\t\tif (/^config\\s+/.test(line)) { inHost = false; continue; }
+\t\tif (!inHost)
+\t\t\tcontinue;
+
+\t\tconst m = line.match(/^option\\s+(ip|mac)\\s+(.*)$/);
+
+\t\tif (!m)
+\t\t\tcontinue;
+
+\t\tfor (let tok of (m[2].match(/'[^']*'|"[^"]*"|\\S+/g) || [])) {
+\t\t\tconst v = tok.replace(/^['"]|['"]$/g, '').trim().toLowerCase();
+
+\t\t\tif (!v)
+\t\t\t\tcontinue;
+
+\t\t\tif (m[1] === 'ip') { leases.ip[v] = true; leases.count++; }
+\t\t\telse { leases.mac[v] = true; leases.count++; }
+\t\t}
+\t}
+
+\treturn leases;
 }
 
 const hostInfo = {};
 """),
-# 2) load()：先把静态租约读进来，再取统计数据
+# 2) load()：先读静态租约，再取统计数据
 ("""\tload() {
 \t\treturn Promise.all([
 \t\t\tthis.loadHosts(),
@@ -164,41 +316,47 @@ const hostInfo = {};
 \t\t}, this));
 \t},
 
-\t/* /etc/config/dhcp 里的 config host（网络 → DHCP/DNS → 静态地址分配），
-\t * 取 ip 与 mac。一条都没有时置 null，调用方据此不过滤。
-\t *
-\t * 注意：一个 host 可以绑多个 MAC（option mac 'aa:..' 'bb:..'），uci RPC
-\t * 这时返回的是数组，直接 String() 会被逗号拼成一个 "aa:..,bb:.." 的假
-\t * MAC，白名单里就永远匹配不上——绑了两块网卡的机器会被当成没有 MAC，
-\t * 只剩 IPv4 那条 IP 命中，IPv6 全被滤掉。所以统一用 [].concat 摊平再切。 */
+\t/* /etc/config/dhcp 里的 config host（网络 → DHCP/DNS → 静态地址分配）。
+\t * 一个 host 可以绑多个 IP / 多个 MAC，uci RPC 这时返回数组，统一 [].concat
+\t * 摊平，避免拼成 "aa:..,bb:.." 这种永远匹配不上的假值。
+\t * uci RPC 没权限（ACL 缺 dhcp）或读不出来时，退回直接解析配置文件。
+\t * 一条都没配时置 null，调用方据此不过滤。 */
 \tloadStaticLeases() {
-\t\tconst leases = { ip: {}, mac: {}, count: 0 };
+\t\tfunction absorb(leases, sections) {
+\t\t\tfor (let s of sections) {
+\t\t\t\tfor (let ip of [].concat(s.ip || []).join(' ').toLowerCase().split(/\\s+/))
+\t\t\t\t\tif (ip) { leases.ip[ip] = true; leases.count++; }
+
+\t\t\t\tfor (let mac of [].concat(s.mac || []).join(' ').toLowerCase().split(/\\s+/))
+\t\t\t\t\tif (mac) { leases.mac[mac] = true; leases.count++; }
+\t\t\t}
+
+\t\t\treturn leases;
+\t\t}
 
 \t\treturn L.resolveDefault(uci.load('dhcp'), null).then(function() {
-\t\t\ttry {
-\t\t\t\tfor (let s of uci.sections('dhcp', 'host')) {
-\t\t\t\t\tfor (let ip of [].concat(s.ip || []).join(' ').toLowerCase().split(/\\s+/))
-\t\t\t\t\t\tif (ip) {
-\t\t\t\t\t\t\tleases.ip[ip] = true;
-\t\t\t\t\t\t\tleases.count++;
-\t\t\t\t\t\t}
+\t\t\tconst leases = { ip: {}, mac: {}, count: 0 };
 
-\t\t\t\t\tfor (let mac of [].concat(s.mac || []).join(' ').toLowerCase().split(/\\s+/))
-\t\t\t\t\t\tif (mac) {
-\t\t\t\t\t\t\tleases.mac[mac] = true;
-\t\t\t\t\t\t\tleases.count++;
-\t\t\t\t\t\t}
-\t\t\t\t}
+\t\t\ttry {
+\t\t\t\tabsorb(leases, uci.sections('dhcp', 'host'));
 \t\t\t}
 \t\t\tcatch (e) {
 \t\t\t\tleases.count = 0;
 \t\t\t}
 
-\t\t\tstaticLeases = leases.count ? leases : null;
+\t\t\tif (leases.count)
+\t\t\t\treturn leases;
+
+\t\t\treturn L.resolveDefault(fs.read('/etc/config/dhcp'), '').then(parseStaticLeases);
+\t\t}).then(function(leases) {
+\t\t\tstaticLeases = (leases && leases.count) ? leases : null;
+\t\t\tleaseScope = null;
+\t\t\tleaseScopeHints = -1;
 
 \t\t\treturn staticLeases;
 \t\t}).catch(function() {
 \t\t\tstaticLeases = null;
+
 \t\t\treturn null;
 \t\t});
 \t},
@@ -211,9 +369,8 @@ const hostInfo = {};
 """,
  """\t\tfor (let record of trafficData.data) {
 
-\t\t\t/* 只留 DHCP 静态租约里的终端：IP 命中租约地址，或 MAC 命中租约网卡
-\t\t\t * （后者把同一台设备的 IPv6 流量也带上）。放在这里过滤，主机表、
-\t\t\t * 协议表、IPv6 表和明细弹窗才是同一个口径。 */
+\t\t\t/* 只留 DHCP 静态租约里的终端（含同一设备的多块网卡）。放在这里过滤，
+\t\t\t * 主机表、协议表、IPv6 表和明细弹窗才是同一个口径。 */
 \t\t\tif (!isStaticLeaseRecord(columns, record))
 \t\t\t\tcontinue;
 
@@ -238,9 +395,10 @@ const hostInfo = {};
 \t\t\t['mac'],
 """),
 # 5) IP 列没有 MAC 时退回显示地址本身，而不是笼统的「其他」
-("""\t\t\t\t}, (mac !== '00:00:00:00:00:00') ? mac : _('other')),
+#    这里只用行内片段做锚点，不含行首缩进：上游换个缩进层级就不会整段跳过。
+(""") ? mac : _('other')),
 """,
- """\t\t\t\t}, (mac !== '00:00:00:00:00:00') ? mac : (rec.ip || _('other'))),
+ """) ? mac : (rec.ip || _('other'))),
 """),
 ]
 
@@ -254,7 +412,7 @@ for old, new in pairs:
 
 open(p, 'w', encoding='utf-8', newline='').write(src)
 
-print("nlbwmon: static-lease-only accounting, unknown-MAC rows hidden, detail joins on raw MAC/IP (%s)" % p)
+print("nlbwmon: static-lease-only accounting, no 'other' rows, multi-MAC IPv6 kept (%s)" % p)
 PYEOF
 	then
 		echo "nlbwmon: static-lease filter applied"
