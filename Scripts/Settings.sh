@@ -25,6 +25,8 @@ CFG_FILE="./package/base-files/files/bin/config_generate"
 [ -f "$CFG_FILE" ] && sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" "$CFG_FILE"
 #修改默认主机名（锚点：set system.@system[-1].hostname='ImmortalWrt'）
 [ -f "$CFG_FILE" ] && sed -i "s/hostname='[^']*'/hostname='$WRT_NAME'/g" "$CFG_FILE"
+#打日志便于在 CI 里核对（首启才生效，编完在固件里看不出来）
+echo "system: hostname=$WRT_NAME lan_ip=$WRT_IP (patched into $CFG_FILE)"
 
 #配置文件修改
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
@@ -46,9 +48,13 @@ if [ -n "$WRT_PACKAGE" ]; then
 fi
 
 #带入自定义文件（hotplug 等；目录为空时跳过，避免 cp 失败中断构建）
+#files/ 会被 prepare_rootfs 覆盖到最终 rootfs，位置在包安装之后，所以能盖掉包内文件
 if [ -d "$GITHUB_WORKSPACE/files" ] && [ -n "$(find "$GITHUB_WORKSPACE/files" -type f -print -quit)" ]; then
+	echo "files/ overlay: $(find "$GITHUB_WORKSPACE/files" -type f | wc -l) file(s)"
 	cp -a "$GITHUB_WORKSPACE/files/." ./
 	chmod 755 ./etc/uci-defaults/* 2>/dev/null || true
+	[ -f ./usr/share/nlbwmon/protocols ] && \
+		echo "nlbwmon protocols: $(grep -vc '^$' ./usr/share/nlbwmon/protocols) entries"
 fi
 
 #ACRH17 镜像上限：按真实 ubi 容量放开 19.49 MiB 限制
