@@ -76,6 +76,96 @@ else
 	echo "./package/ddnsto already exists; skip cloning DDNSTO"
 fi
 
+# homeproxy：整体换成 VIKINGYFY/packages 的 AI Edition 版（前端 + sing-box 内核成对）
+# ---------------------------------------------------------------------------
+# feeds 里的 luci-app-homeproxy 是照 sing-box 1.12.x 写的（当前 feeds 里是 1.12.25），
+# 而 VIKINGYFY/packages 的 20261207 版直接按 sing-box 1.15 的接口做：
+#   * LUCI_EXTRA_DEPENDS 写死 sing-box (>= 1.15.0_alpha16-r2)；
+#   * 依赖 kmod-nft-queue——新版转发走 nft queue + 内核侧 native tools，
+#     不只是 nft-tproxy；
+#   * 自带三个 sing-box 补丁，其中 120-add-homeproxy-native-tools 是前端调
+#     `sing-box tools ...` 的前提，只有这套内核才有。
+# 所以前端和内核必须一起换：只换前端在依赖解析阶段就失败，只换内核则前端功能不全。
+HP_REPO="VIKINGYFY/packages"
+HP_BRANCH="main"
+HP_PKGS="luci-app-homeproxy sing-box"
+
+if [ -d "./package/luci-app-homeproxy" ] && [ -d "./package/sing-box" ]; then
+	echo "homeproxy: already taken from $HP_REPO; skip"
+else
+	rm -rf ./hp-src
+	if ! git clone --depth=1 --single-branch --branch "$HP_BRANCH" \
+		"https://github.com/$HP_REPO.git" ./hp-src; then
+		echo "::error::homeproxy: clone $HP_REPO failed"
+		exit 1
+	fi
+
+	for P in $HP_PKGS; do
+		if [ ! -d "./hp-src/$P" ]; then
+			echo "::error::homeproxy: $P not found in $HP_REPO"
+			exit 1
+		fi
+	done
+
+	# feeds 里的同名包必须先删掉（目录 + feeds install 生成的软链），
+	# 否则同名包重复定义，feeds 版可能反把这份覆盖回去。
+	rm -rf ./feeds/luci/applications/luci-app-homeproxy ./feeds/packages/net/sing-box
+
+	for P in $HP_PKGS; do
+		rm -rf "./package/$P" "./package/feeds/luci/$P" "./package/feeds/packages/$P"
+		cp -a "./hp-src/$P" "./package/$P"
+	done
+
+	rm -rf ./hp-src
+
+	# +flock：25.12 的 feeds 里没有名叫 flock 的包，脚本里的 `flock -n 9` 实际由
+	# busybox 的 FLOCK applet 提供（OpenWrt 的 Config-defaults.in 里 default y）。
+	# 留着这条依赖会让镜像装配阶段报 “cannot install package luci-app-homeproxy”，
+	# 所以树里确实没有 flock 包时把它摘掉；真出现了再保留。
+	HP_FLOCK_DIR=$(find ./package ./feeds -maxdepth 4 -type d -name flock \
+		-not -path './package/luci-app-homeproxy/*' 2>/dev/null | head -n 1)
+	python3 - ./package/luci-app-homeproxy/Makefile ${HP_FLOCK_DIR:+"keep"} <<'PYEOF'
+import sys
+
+p = sys.argv[1]
+keep = len(sys.argv) > 2 and sys.argv[2] == 'keep'
+
+if keep:
+	print("homeproxy: flock package found in tree; +flock dependency kept")
+	raise SystemExit(0)
+
+lines = open(p, encoding='utf-8').read().splitlines(True)
+out = []
+removed = 0
+
+for line in lines:
+	if line.strip().rstrip('\\').strip() == '+flock':
+		removed += 1
+		continue
+	out.append(line)
+
+if removed:
+	open(p, 'w', encoding='utf-8', newline='').write(''.join(out))
+
+print("homeproxy: +flock dependency dropped (%d line); busybox FLOCK applet covers it" % removed)
+PYEOF
+
+	HP_VER=$(grep -m1 '^PKG_VERSION:=' ./package/luci-app-homeproxy/Makefile | cut -d= -f2)
+	SB_VER=$(grep -m1 '^PKG_UPSTREAM_VERSION:=' ./package/sing-box/Makefile | cut -d= -f2)
+	SB_PATCHES=$(ls ./package/sing-box/patches 2>/dev/null | wc -l)
+
+	# 认一下是不是那份 AI Edition：万一上游换了仓库结构，这里早失败
+	if ! grep -q "AI Edition" ./package/luci-app-homeproxy/Makefile; then
+		echo "::error::homeproxy: unexpected luci-app-homeproxy in $HP_REPO (no AI Edition marker)"
+		exit 1
+	fi
+	[ -f ./package/sing-box/patches/120-add-homeproxy-native-tools.patch ] && \
+		echo "homeproxy: native-tools patch present" || \
+		echo "::warning::homeproxy: 120-add-homeproxy-native-tools.patch missing; sing-box tools 可能不可用"
+
+	echo "homeproxy: luci-app-homeproxy $HP_VER + sing-box $SB_VER from $HP_REPO ($SB_PATCHES patches)"
+fi
+
 # 需要代理插件时取消下面两行注释（注意 128M NAND 的空间）
 # UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"
 # UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"

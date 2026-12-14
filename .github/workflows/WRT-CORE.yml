@@ -225,6 +225,17 @@ jobs:
             fi
           done
 
+          # homeproxy 的前端和内核必须是同一套（VIKINGYFY AI Edition，见 Packages.sh）。
+          # 缺一个的后果分别是：页面能开但一条流量都转发不了，或者镜像装配阶段
+          # 因为 sing-box < 1.15 被 LUCI_EXTRA_DEPENDS 直接拒掉。这里早失败。
+          for P in luci-app-homeproxy sing-box; do
+            if ! grep -qx "CONFIG_PACKAGE_$P=y" .config; then
+              echo "::error::CONFIG_PACKAGE_$P is not y; homeproxy pair broken"
+              exit 1
+            fi
+          done
+          echo "config check: homeproxy pair (luci-app-homeproxy + sing-box 1.15) enabled"
+
           # luci-app-cpufreq 由 target DEFAULT_PACKAGES 默认带入（ipq806x / ipq40xx
           # 都是），Scripts/Settings.sh 把它从 DEFAULT_PACKAGES 里摘掉并显式关掉。
           # 这里同时断言两件事：前端不能以 y 或 m 残留，cpufreq 本体必须还是 y

@@ -48,7 +48,12 @@ CONFIG_PACKAGE_luci-app-vnstat2=y
 CONFIG_PACKAGE_vnstat2=y
 
 #代理类插件（体积大，ACRH17 的镜像上限已在 Scripts/Settings.sh 里按真实 ubi 放开）
+#homeproxy 用 VIKINGYFY/packages 的 AI Edition：Scripts/Packages.sh 会把 feeds 里的
+#luci-app-homeproxy 与 sing-box 一起换掉（前端要求 sing-box >= 1.15，内核还带
+#native-tools 补丁），这里把内核一起钉住，避免 defconfig 按 feeds 的老关系改写。
 CONFIG_PACKAGE_luci-app-homeproxy=y
+CONFIG_PACKAGE_sing-box=y
+CONFIG_PACKAGE_kmod-nft-queue=y
 CONFIG_PACKAGE_luci-app-openclash=y
 CONFIG_PACKAGE_luci-app-passwall=n
 CONFIG_PACKAGE_luci-app-openlist=n
