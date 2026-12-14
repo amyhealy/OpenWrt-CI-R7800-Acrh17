@@ -57,6 +57,7 @@ files/               直接覆盖进固件的文件（当前为空，wifi 已改
 - 主题锁的是 argon **v2.4.8**，设置页来自 `luci-app-argon-config v2.5.0-beta.1`（v2 系列主题本体不含设置页，两个包必须同时装）。配色补丁改的是 `luci-app-argon-config/root/etc/config/argon`。
 - **ACRH17 的镜像上限已被放开**：`ipq40xx/image/generic.mk` 里 `IMAGE_SIZE := 20439364`（19.49 MiB）是 ASUS 原厂 Web 升级页的上限，不是闪存容量；该机 DTS 的 ubi 分区是 124 MiB，sysupgrade 写的就是这个卷。`Scripts/Settings.sh` 构建时改成 `130023424`，否则 samba4 / openclash / homeproxy 这套插件根本装不下（check-size 会直接删镜像）。代价：镜像不能再从 ASUS 原厂 Web 页面刷，必须走 initramfs → sysupgrade。
 - **nlbwmon 只统计 DHCP 静态租约里的终端**：`Scripts/Settings.sh` 在构建时改写 `luci-app-nlbwmon` 的 `display.js`，在 `query()` 入口按 `/etc/config/dhcp` 的 `config host` 过滤，并隐藏 MAC 全零的「其他」行。一条静态租约都没配时不过滤。
+- **nlbwmon 协议名表已扩充**：`files/usr/share/nlbwmon/protocols` 覆盖包内同名文件（`files/` 是在包安装之后覆盖的，见 `include/image.mk` 里 `prepare_rootfs` 的调用位置）。原表 46 条，现 86 条，格式固定为 `<l4proto> <port> <名称，≤32 字节>`，**不能写注释行**——`protocol.c` 里用 `fscanf("%hhu %hu %32[^\n]")` 逐行读，遇到非数字行会直接停止解析，后面的条目全部失效。改动要点：`17 123 NTP`（原来只登记了 TCP 123，而 NTP 实际走 UDP 123）、`17 853` 由 DNS-over-TLS 更正为 DNS-over-QUIC，另补 40 条现代端口（QUIC/HTTP-alt/SMTPS/Submission/OpenVPN/WireGuard/ISAKMP/NAT-T/L2TP/PPTP/STUN/MQTT/RTMP/Rsync/NFS/VNC/Redis/MySQL/PostgreSQL/MongoDB/BitTorrent/Transmission/Plex/Jellyfin/Spotify/Clash/Shadowsocks/SSDP/WS-Discovery/Home Assistant 等）。上游若后续改了这份表，需要手动同步——历史流量库里协议索引会随名称顺序变化，升级后旧记录可能对不上名字。
 - ACRH17 的 SMB 现在用 `luci-app-samba4`（原来因为 19.49 MiB 上限才退到 ksmbd，上限放开后不再需要）。
 - `Config/PRIVATE.txt`、`Scripts/PRIVATE.sh` 为个人私有配置预留（不提交也能正常构建）。
 
