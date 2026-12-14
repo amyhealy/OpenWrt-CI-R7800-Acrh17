@@ -1,4 +1,4 @@
-#设备平台
+#设备平台（ASUS RT-ACRH17 = OpenWrt 机型 asus_rt-ac42u，另有别名 RT-AC2200）
 CONFIG_TARGET_ipq40xx=y
 CONFIG_TARGET_ipq40xx_generic=y
 #设备列表（只编 ACRH17，其余置 n）
