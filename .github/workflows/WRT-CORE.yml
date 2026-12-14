@@ -150,7 +150,7 @@ jobs:
         run: |
           # Windows 下提交的脚本可能是 CRLF，必须先归一化
           find ./Scripts ./files ./Config -type f \( -name "*.sh" -o -name "*.txt" \) -exec dos2unix {} \; || true
-          find ./Scripts ./files -type f -name "*.sh" -exec chmod +x {} \; || true
+          find ./Scripts ./files ./.github/scripts -type f -name "*.sh" -exec chmod +x {} \; || true
           chmod +x ./files/etc/uci-defaults/* || true
 
       - name: Restore Build Cache
