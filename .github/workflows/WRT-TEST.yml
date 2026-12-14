@@ -17,14 +17,14 @@ on:
           - IPQ806X-R7800-NODOCKER
           - IPQ40XX-ACRH17-NODOCKER
       SOURCE:
-        default: 'VIKINGYFY/immortalwrt'
+        default: 'immortalwrt/immortalwrt'
         required: true
         type: choice
         options:
-          - VIKINGYFY/immortalwrt
           - immortalwrt/immortalwrt
+          - VIKINGYFY/immortalwrt
       BRANCH:
-        default: 'owrt'
+        default: 'openwrt-25.12'
         required: true
         type: string
       PACKAGE:

@@ -15,13 +15,17 @@ find ./feeds/luci/modules/luci-mod-system/ -type f -name "flash.js" -exec sed -i
 find ./feeds/luci/modules/luci-mod-status/ -type f -name "10_system.js" -exec sed -i "s/(\(luciversion || ''\))/(\1) + (' \/ $WRT_MARK-$WRT_DATE')/g" {} + 2>/dev/null || true
 
 #修改默认 WIFI 账号密码
-#新版本固件的无线默认值来自 /etc/config/router-tool 的 defaults 段
-#（mac80211.uc 首启时读取），两处都改，兼容有无 router-tool 的构建。
+#官方 ImmortalWrt（openwrt-25.12）：默认 SSID 与密码直接写在无线配置生成脚本里
+#  set ${si}.ssid='${defaults?.ssid || "ImmortalWrt"}'
+#  set ${si}.key='${defaults?.key || ""}'
+#两处锚点在整个文件里各只出现一次，替换安全。
 WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
+if [ -f "$WIFI_UC" ]; then
+	sed -i "s/\"ImmortalWrt\"/\"$WRT_SSID\"/; s/|| \"\"}/|| \"$WRT_WORD\"}/" "$WIFI_UC"
+fi
+#部分分支（如 VIKINGYFY 的 owrt）改用 router-tool 的 defaults 段作为来源，一并改掉
 ROUTER_TOOL="./package/emortal/luci-app-router-tool/root/etc/config/router-tool"
-for file in "$ROUTER_TOOL" "$WIFI_UC"; do
-	[ -f "$file" ] && sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$file"
-done
+[ -f "$ROUTER_TOOL" ] && sed -i "s/ssid '.*'/ssid '$WRT_SSID'/g; s/key '.*'/key '$WRT_WORD'/g" "$ROUTER_TOOL"
 
 CFG_FILE="./package/base-files/files/bin/config_generate"
 #修改默认 IP 地址
@@ -33,7 +37,10 @@ CFG_FILE="./package/base-files/files/bin/config_generate"
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
 echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
-echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
+#argon v3 起主题自带设置页，旧的 luci-app-argon-config 会与主题抢文件，不能再选
+if [ "$WRT_THEME" = "argon" ]; then
+	echo "# CONFIG_PACKAGE_luci-app-argon-config is not set" >> ./.config
+fi
 
 #引入私有扩展配置
 if [ -f "$GITHUB_WORKSPACE/Config/PRIVATE.txt" ]; then

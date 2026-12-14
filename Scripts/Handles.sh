@@ -21,7 +21,7 @@ FIX() {
 	fi
 }
 
-#修改 argon 主题字体和颜色（仅锁定版本时才存在这个配置文件）
+#修改 argon 主题主色（v3 主题自带 root/etc/config/argon；只改主色，不动 dark_primary）
 FIX "theme-argon" "$PACKAGE_PATH/luci-theme-argon" sed -i \
-	"s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'none'/'bing'/g; s/'600'/'normal'/g" \
-	"$PACKAGE_PATH/luci-theme-argon/luci-app-argon-config/root/etc/config/argon"
+	"s/option primary '.*'/option primary '#31a1a1'/" \
+	"$PACKAGE_PATH/luci-theme-argon/root/etc/config/argon"

@@ -40,5 +40,5 @@ CONFIG_TARGET_DEVICE_ipq806x_generic_DEVICE_zyxel_nbg6817=n
 #无线驱动与固件（R7800：QCA9984 x2，2.4G/5G 各一路）
 CONFIG_PACKAGE_kmod-ath10k-ct=y
 CONFIG_PACKAGE_ath10k-firmware-qca9984-ct=y
-#NAND 设备，保留 sysupgrade/factory 镜像
+#NAND 设备，保留 initramfs 以便 TFTP 救援
 CONFIG_TARGET_ROOTFS_INITRAMFS=y

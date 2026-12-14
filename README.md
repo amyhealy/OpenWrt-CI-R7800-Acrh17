@@ -2,6 +2,8 @@
 
 基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
 
+源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `openwrt-25.12`（内核 6.12）。
+
 参考 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker) 的项目结构改写，把编译目标换成了 ipq806x / ipq40xx 这两台设备。
 
 ## 设备对照
@@ -36,8 +38,8 @@ files/               直接覆盖进固件的文件（首启兜底改 WIFI）
 
 - **改 IP / 主机名 / WIFI**：编辑 `.github/workflows/OpenWrt-CI.yml` 里 `with:` 下的 `WRT_IP`、`WRT_NAME`、`WRT_SSID`、`WRT_WORD`。
 - **加减插件**：改 `Config/GENERAL.txt`；只想临时试一个包，手动运行时在 `PACKAGE` 输入框里写 `CONFIG_PACKAGE_luci-app-xxx=y`（多行用换行分隔）。
-- **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`，默认 `VIKINGYFY/immortalwrt` 的 `owrt` 分支。
-- **换主题**：改 `WRT_THEME`（argon / kucat / shadcn 等，需在 `Scripts/Packages.sh` 里有对应包）。
+- **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`。默认 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 分支（内核 6.12，官方稳定分支）。`WRT-TEST` 里可以直接试 `VIKINGYFY/immortalwrt` + `owrt`。
+- **换主题**：改 `WRT_THEME`，并在 `Scripts/Packages.sh` 里加上对应主题的 `UPDATE_PACKAGE`。当前只锁定了 argon v3.2.1。
 
 ## 刷机提示
 
@@ -50,6 +52,7 @@ files/               直接覆盖进固件的文件（首启兜底改 WIFI）
 - 每天构建会先清理旧 Release，保留最近 2 个；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
 - 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-nodocker-` 标识和编译时间。
 - 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
+- 主题锁的是 argon **v3.2.1**，v3 起设置页/RPC/图标都由主题自带，所以 `luci-app-argon-config` 必须保持关闭，否则两个包会抢同一批文件导致打包失败（上游 docs 明确要求）。
 - `Config/PRIVATE.txt`、`Scripts/PRIVATE.sh` 为个人私有配置预留（不提交也能正常构建）。
 
 ## 致谢

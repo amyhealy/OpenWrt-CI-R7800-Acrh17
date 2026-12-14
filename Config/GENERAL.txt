@@ -7,9 +7,10 @@ CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci-compat=y
 CONFIG_PACKAGE_luci-lua-runtime=y
 
-#主题（argon 由 Scripts/Packages.sh 锁定版本）
+#主题（argon 由 Scripts/Packages.sh 锁定 v3.2.1）
+#v3 主题已内置设置页，旧的 luci-app-argon-config 会与主题抢文件，必须保持关闭
 CONFIG_PACKAGE_luci-theme-argon=y
-CONFIG_PACKAGE_luci-app-argon-config=y
+CONFIG_PACKAGE_luci-app-argon-config=n
 
 #nodocker：容器相关组件全部关闭
 #R7800 / ACRH17 都是 128M NAND，docker 那套既装不下也跑不动
