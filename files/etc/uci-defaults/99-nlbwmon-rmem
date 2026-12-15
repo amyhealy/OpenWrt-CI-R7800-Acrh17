@@ -1,0 +1,24 @@
+#!/bin/sh
+# nlbwmon 用 netlink 周期性 dump conntrack 表来刷新每连接的字节数和计数。
+# 这个 target 内核的 net.core.rmem_max 只有 180224，nlbwmon 默认请求
+# 512KiB（本项目用户配置为 1MiB）会被内核截到 176KiB 左右；conntrack 表
+# 一大，dump 过程中 recvmsg 返回 ENOBUFS，日志刷 "Unable to dump conntrack:
+# No buffer space available"，字节/连接数就停在上一次成功的快照，看起来就是
+# 卡住不计数。
+#
+# 不能直接把 /etc/sysctl.conf 放进 files/：它被 base-files 的 keep.d 列在
+# sysupgrade 保留清单里，旧固件里那份会被保留并盖掉新文件。用 uci-defaults
+# 追加（在 S10boot 执行，早于 S11sysctl 加载 /etc/sysctl.conf），sysupgrade
+# 和全新刷机都能生效。
+
+CONF="/etc/sysctl.conf"
+LINE="net.core.rmem_max=4194304"
+
+if [ -f "$CONF" ] && grep -q '^[[:space:]]*net\.core\.rmem_max[[:space:]]*=' "$CONF"; then
+	sed -i "s/^[[:space:]]*net\.core\.rmem_max.*/$LINE/" "$CONF"
+else
+	printf '\n# nlbwmon: netlink receive buffer (conntrack dump) needs >= its buffer size\n%s\n' "$LINE" >> "$CONF"
+fi
+
+# 本次开机立即生效（S11sysctl 会再按 /etc/sysctl.conf 应用一次）
+[ -w /proc/sys/net/core/rmem_max ] && echo 4194304 > /proc/sys/net/core/rmem_max 2>/dev/null

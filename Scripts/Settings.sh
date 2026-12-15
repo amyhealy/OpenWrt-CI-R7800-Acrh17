@@ -99,6 +99,8 @@ if [ -d "$GITHUB_WORKSPACE/files" ] && [ -n "$(find "$GITHUB_WORKSPACE/files" -t
 	chmod 755 ./files/etc/uci-defaults/* ./files/etc/init.d/* ./files/etc/hotplug.d/net/* 2>/dev/null || true
 	[ -f ./files/usr/share/nlbwmon/protocols ] && \
 		echo "nlbwmon protocols: $(grep -vc '^$' ./files/usr/share/nlbwmon/protocols) entries"
+	[ -f ./files/etc/uci-defaults/99-nlbwmon-rmem ] && \
+		echo "nlbwmon: rmem_max uci-defaults staged (netlink conntrack dump buffer fix)"
 fi
 
 #ACRH17 镜像上限：按真实 ubi 容量放开 19.49 MiB 限制
