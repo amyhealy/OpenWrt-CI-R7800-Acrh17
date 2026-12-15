@@ -87,13 +87,18 @@ if [ -n "$WRT_PACKAGE" ]; then
 fi
 
 #带入自定义文件（hotplug 等；目录为空时跳过，避免 cp 失败中断构建）
-#files/ 会被 prepare_rootfs 覆盖到最终 rootfs，位置在包安装之后，所以能盖掉包内文件
+#自定义文件必须落在构建树的 files/ 目录：include/image.mk 里
+#  $(call prepare_rootfs,$(mkfs_cur_target_dir),$(TOPDIR)/files)
+#只把这个目录合并进最终 rootfs（时机在包安装之后，所以能盖掉包内同名文件）。
+#以前 cp 到 "./" 实际落在构建树根 ./usr/...，没人打包，协议表根本进不了固件；
+#自查也只看 ./usr/...，日志还显示条目数正常，属于最隐蔽的一类失效。
 if [ -d "$GITHUB_WORKSPACE/files" ] && [ -n "$(find "$GITHUB_WORKSPACE/files" -type f -print -quit)" ]; then
 	echo "files/ overlay: $(find "$GITHUB_WORKSPACE/files" -type f | wc -l) file(s)"
-	cp -a "$GITHUB_WORKSPACE/files/." ./
-	chmod 755 ./etc/uci-defaults/* 2>/dev/null || true
-	[ -f ./usr/share/nlbwmon/protocols ] && \
-		echo "nlbwmon protocols: $(grep -vc '^$' ./usr/share/nlbwmon/protocols) entries"
+	mkdir -p ./files
+	cp -a "$GITHUB_WORKSPACE/files/." ./files/
+	chmod 755 ./files/etc/uci-defaults/* ./files/etc/init.d/* ./files/etc/hotplug.d/net/* 2>/dev/null || true
+	[ -f ./files/usr/share/nlbwmon/protocols ] && \
+		echo "nlbwmon protocols: $(grep -vc '^$' ./files/usr/share/nlbwmon/protocols) entries"
 fi
 
 #ACRH17 镜像上限：按真实 ubi 容量放开 19.49 MiB 限制
@@ -201,6 +206,8 @@ const hostInfo = {};
 /* DHCP 静态租约白名单：{ ip: {...}, mac: {...}, count: n }。
  * null 表示一条都没配（或 uci / 配置文件都读不出来），这时不过滤，保持原样。 */
 let staticLeases = null;
+/* 没有静态租约时只在页面提示一次，免得以为统计坏了 */
+let leaseHintShown = false;
 /* 连通扩散后的口径：种子是租约里的 IP/MAC，同一台设备的多块网卡都并进来。 */
 let leaseScope = null;
 let leaseScopeHints = -1;
@@ -404,7 +411,12 @@ const hostInfo = {};
 \t\t\t},
 \t\t\t['mac'],
 """,
- """\t\tconst hostData = this.query(
+ """\t\tif (!staticLeases && !leaseHintShown && trafficData.data.length) {
+\t\t\tleaseHintShown = true;
+\t\t\tui.addNotification(null, E('p', _('No DHCP static lease configured, listing every host.')));
+\t\t}
+
+\t\tconst hostData = this.query(
 \t\t\tfunction(c, r) {
 \t\t\t\t// 屏蔽没有归属到终端的记录（nlbwmon 的 MAC 全零）：这类行就是
 \t\t\t\t// 旧版前端里的「其他」，会把休眠设备、路由器自身和上游侧流量
@@ -414,11 +426,38 @@ const hostInfo = {};
 \t\t\t},
 \t\t\t['mac'],
 """),
-# 5) IP 列没有 MAC 时退回显示地址本身，而不是笼统的「其他」
-#    这里只用行内片段做锚点，不含行首缩进：上游换个缩进层级就不会整段跳过。
-(""") ? mac : _('other')),
+# 5) key 留给饼图标签（大写好看），明细弹窗的锚点 ref 用数据库原值（小写 MAC / IP），
+#    主机名再补一层 rDNS 反查（hostNames 以 IP 为键），无 MAC 时也能显示名字
+("""\t\t\tconst mac = rec.mac.toUpperCase();
+\t\t\tconst key = (mac !== '00:00:00:00:00:00') ? mac : rec.ip;
+\t\t\tconst dns = hostInfo[mac] ? hostInfo[mac].name : null;
 """,
- """) ? mac : (rec.ip || _('other'))),
+ """\t\t\tconst mac = rec.mac.toUpperCase();
+\t\t\tconst hasMac = (mac !== '00:00:00:00:00:00');
+\t\t\tconst key = hasMac ? mac : rec.ip;
+\t\t\t// 明细表拿 href 里的值去比对原始记录（r[c.mac] === key || r[c.ip] === key），
+\t\t\t// 而 nlbwmon 的 MAC 是小写、key 是大写，直接比会全部落空，弹窗就剩「无数据」。
+\t\t\t// 锚点单独取 ref，保留数据库原值。
+\t\t\tconst ref = hasMac ? rec.mac : rec.ip;
+\t\t\tconst dns = (hostInfo[mac] ? hostInfo[mac].name : null) || hostNames[rec.ip] || null;
+"""),
+# 6) IP 列：锚点用 ref，文案仍用大写 MAC（无 MAC 时退回 IP，而不是笼统的「其他」）
+("""\t\t\t\t\t'href':         '#' + rec.mac,
+\t\t\t\t\t'data-col':     'ip',
+\t\t\t\t\t'data-tooltip': _('Source IP')
+\t\t\t\t}, (mac !== '00:00:00:00:00:00') ? mac : _('other')),
+""",
+ """\t\t\t\t\t'href':         '#' + ref,
+\t\t\t\t\t'data-col':     'ip',
+\t\t\t\t\t'data-tooltip': _('Source IP')
+\t\t\t\t}, hasMac ? mac : (rec.ip || _('other'))),
+"""),
+# 7) 协议列：同一个锚点 ref，否则两列点开的明细不一样
+("""\t\t\t\t\t'href':         '#' + rec.mac,
+\t\t\t\t\t'data-col':     'layer7',
+""",
+ """\t\t\t\t\t'href':         '#' + ref,
+\t\t\t\t\t'data-col':     'layer7',
 """),
 ]
 
@@ -432,7 +471,7 @@ for old, new in pairs:
 
 open(p, 'w', encoding='utf-8', newline='').write(src)
 
-print("nlbwmon: static-lease-only accounting, no 'other' rows, multi-MAC IPv6 kept (%s)" % p)
+print("nlbwmon: static-lease-only accounting, no 'other' rows, multi-MAC IPv6 kept, detail anchored on raw MAC/IP (%s)" % p)
 PYEOF
 	then
 		echo "nlbwmon: static-lease filter applied"
