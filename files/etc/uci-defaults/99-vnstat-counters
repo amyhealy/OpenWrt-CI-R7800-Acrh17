@@ -1,0 +1,40 @@
+#!/bin/sh
+# 修复重启后 vnstat 把接口计数器清零误判成 32 位回卷、凭空记下几个 GB 流量的问题。
+#
+# 原因：vnstatd 把上次的接口原始计数器存进 vnstat.db，重启后新计数器比它小；
+# 默认 64bitInterfaceCounters -2（自动探测）在旧值和新值都小于 4 GiB 时按 32 位
+# 回卷计算：2^32 - old + new。1 Gbps 接口的限速保护阈值约 5.49 GB/分钟，回卷
+# 出来的几 GB 没超过阈值，就被当成真实流量写进跨重启的 5 分钟桶；累计值超过
+# 4 GiB 或 100 Mbit 的接口会被超速保护 syncing 丢弃。所以每次重启"中招"的
+# 接口不一样，看起来是随机的。
+#
+# 两处一起改：
+# 1) /etc/vnstat.conf 强制 64bitInterfaceCounters 1，重启后负差值按 64 位算会
+#    得到接近 2^64 的值，必然超过限速被 syncing 丢弃；
+# 2) /etc/init.d/vnstat 的启动命令加 --sync，vnstatd 启动后第一次采样只同步
+#    计数器基准、不记流量（双保险，配置被旧文件覆盖也还有效）。
+#
+# 用 uci-defaults 而不是直接覆盖 /etc/vnstat.conf：这两个文件在 sysupgrade 时
+# 可能从旧固件保留下来，把新文件盖掉；脚本在新固件首启（S10boot，早于
+# vnstat 的 START=60）执行，sysupgrade 和全新刷机都能生效，且可重复执行。
+
+CONF="/etc/vnstat.conf"
+INIT="/etc/init.d/vnstat"
+
+# 1) 强制按 64 位计数器计算差值（原来可能是 ;64bitInterfaceCounters -2 或已被改过）
+if [ -f "$CONF" ]; then
+	if grep -qE '^[[:space:]]*[;#]?[[:space:]]*64bitInterfaceCounters([[:space:]]|$)' "$CONF"; then
+		sed -i -E 's/^[[:space:]]*[;#]?[[:space:]]*64bitInterfaceCounters.*/64bitInterfaceCounters 1/' "$CONF"
+	else
+		printf '\n# vnstat: 1 = 64-bit counter deltas (avoid 32-bit wrap false traffic after reboot)\n64bitInterfaceCounters 1\n' >> "$CONF"
+	fi
+fi
+
+# 2) vnstatd 启动参数加 --sync：首次采样只同步计数器基准
+if [ -f "$INIT" ] && grep -qE '^[[:space:]]*procd_set_param command /usr/sbin/vnstatd' "$INIT"; then
+	if ! grep -q -- '--sync' "$INIT"; then
+		sed -i '/^[[:space:]]*procd_set_param command \/usr\/sbin\/vnstatd/ s#$# --sync#' "$INIT"
+	fi
+fi
+
+exit 0
