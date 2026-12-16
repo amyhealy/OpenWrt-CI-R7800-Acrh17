@@ -95,6 +95,9 @@ CONFIG_PACKAGE_openssh-sftp-server=y
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_tcpdump=y
+#CPU 跑分：coremark（ipkg postinst/uci-defaults 会注册 cron，每天 04:00
+#跑一次 /etc/coremark.sh，结果写进 /etc/bench.log）
+CONFIG_PACKAGE_coremark=y
 
 #参数调整
 CONFIG_CCACHE=y
