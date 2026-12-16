@@ -110,8 +110,8 @@ fi
 #该机 DTS（qcom-ipq4019-rt-ac42u.dts）里 ubi 分区是 reg = <0x400000 0x7c00000>，
 #即 124 MiB 可用，sysupgrade 写的就是这个卷。
 #本项目的 ACRH17 本来就走「原厂 → initramfs → sysupgrade」两步（没有 factory 镜像），
-#不会经过 ASUS Web 升级页，所以按真实 ubi 容量放开，否则 samba4 / openclash /
-#homeproxy 这套插件根本进不去，Build/check-size 会直接把镜像删掉。
+#不会经过 ASUS Web 升级页，所以按真实 ubi 容量放开，否则 samba4 / homeproxy
+#这套插件根本进不去，Build/check-size 会直接把镜像删掉。
 AC42U_MK="./target/linux/ipq40xx/image/generic.mk"
 if [ -f "$AC42U_MK" ] && grep -q "define Device/asus_rt-ac42u" "$AC42U_MK"; then
 	sed -i '/define Device\/asus_rt-ac42u/,/^endef/ s/IMAGE_SIZE := 20439364/IMAGE_SIZE := 130023424/' "$AC42U_MK"

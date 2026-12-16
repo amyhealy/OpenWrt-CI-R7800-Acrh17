@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # 让宿主机的 Go 直接充当 feed 里 Go 的 bootstrap，省掉一次耗时编译。
-# R7800/ACRH17 上跑的插件（如 ddns-go、tailscale 类）都会用到 Go 工具链。
+# R7800/ACRH17 上跑的插件（如 sing-box、homeproxy 类）都会用到 Go 工具链。
 GO_ROOT=$(go env GOROOT)
 test -x "$GO_ROOT/bin/go"
 

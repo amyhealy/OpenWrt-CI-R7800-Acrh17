@@ -166,9 +166,8 @@ PYEOF
 	echo "homeproxy: luci-app-homeproxy $HP_VER + sing-box $SB_VER from $HP_REPO ($SB_PATCHES patches)"
 fi
 
-# 需要代理插件时取消下面两行注释（注意 128M NAND 的空间）
+# 需要代理插件时取消下面一行注释（注意 128M NAND 的空间）
 # UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"
-# UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"
 
 #更新软件包版本
 UPDATE_VERSION() {
