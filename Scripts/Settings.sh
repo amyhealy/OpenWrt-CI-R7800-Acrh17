@@ -461,6 +461,84 @@ const hostInfo = {};
  """\t\t\t\t\t'href':         '#' + ref,
 \t\t\t\t\t'data-col':     'layer7',
 """),
+# 8) 饼图配色：换成 Okabe-Ito 7 色（橙/天蓝/青绿/黄/蓝/朱红/粉，色盲友好），
+#    按扇区顺序循环使用；替代原来 HSL 从 0° 到 120° 均匀铺开的彩虹配色。
+#    同时准备对应的浅色，供 tooltip 悬停行底色用（原来用 hsl(hue,100%,80%)）。
+("""const chartRegistry = {};
+let trafficPeriods = [];
+""",
+ """const chartRegistry = {};
+/* 饼图配色：Okabe-Ito 色盲友好 7 色循环 */
+const NLBW_PIE_PALETTE = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
+/* tooltip 悬停行底色：对应主色 22% 混白的浅色，替代原 hsl(hue,100%,80%) */
+const NLBW_PIE_HILITE = ['#faeac7', '#daeefa', '#c7eae0', '#fcf9d5', '#c7e0ee', '#f6dcc7', '#f4e2ec'];
+let trafficPeriods = [];
+"""),
+# 9) pie()：自动配色改用固定调色板（label[2] 原来存 hue，现在存悬停底色）
+("""\t\tfor (let i = 0; i < data.length; i++) {
+\t\t\tif (!data[i].color) {
+\t\t\t\tconst hue = 120 / (data.length-1) * i;
+\t\t\t\tdata[i].color = 'hsl(%u, 80%%, 50%%)'.format(hue);
+\t\t\t\tdata[i].label.push(hue);
+\t\t\t}
+\t\t}
+""",
+ """\t\tfor (let i = 0; i < data.length; i++) {
+\t\t\tif (!data[i].color) {
+\t\t\t\tdata[i].color = NLBW_PIE_PALETTE[i % NLBW_PIE_PALETTE.length];
+\t\t\t\tdata[i].label.push(NLBW_PIE_HILITE[i % NLBW_PIE_HILITE.length]);
+\t\t\t}
+\t\t}
+"""),
+# 10) tooltip 悬停行高亮：直接用 label[2] 里存的浅色，不再拼 hsl()
+("""\t\t\tconst row = findParent(tooltip.text[1], '.tr');
+\t\t\tconst hue = tooltip.text[2];
+
+\t\t\tif (row && !isNaN(hue)) {
+\t\t\t\trow.style.backgroundColor = 'hsl(%u, 100%%, 80%%)'.format(hue);
+\t\t\t\ttooltipEl.row = row;
+\t\t\t}
+""",
+ """\t\t\tconst row = findParent(tooltip.text[1], '.tr');
+\t\t\tconst hilite = tooltip.text[2];
+
+\t\t\tif (row && hilite) {
+\t\t\t\trow.style.backgroundColor = hilite;
+\t\t\t\ttooltipEl.row = row;
+\t\t\t}
+"""),
+# 11) IPv6 页面里写死的 hsl 颜色也映射到同一套调色板：
+#     IPv4/纯 IPv4 → 青绿 #009e73，IPv6/纯 IPv6 → 天蓝 #56b4e9，双栈 → 黄 #f0e442
+("""\t\t\t\tlabel: ["IPv4: %1024.2mB"],
+\t\t\t\tcolor: 'hsl(140, 100%, 50%)'
+""",
+ """\t\t\t\tlabel: ["IPv4: %1024.2mB"],
+\t\t\t\tcolor: '#009e73'
+"""),
+("""\t\t\t\tlabel: ["IPv6: %1024.2mB"],
+\t\t\t\tcolor: 'hsl(180, 100%, 50%)'
+""",
+ """\t\t\t\tlabel: ["IPv6: %1024.2mB"],
+\t\t\t\tcolor: '#56b4e9'
+"""),
+("""\t\t\t\tlabel: [_('%d IPv4-only hosts')],
+\t\t\t\tcolor: 'hsl(140, 100%, 50%)'
+""",
+ """\t\t\t\tlabel: [_('%d IPv4-only hosts')],
+\t\t\t\tcolor: '#009e73'
+"""),
+("""\t\t\t\tlabel: [_('%d IPv6-only hosts')],
+\t\t\t\tcolor: 'hsl(180, 100%, 50%)'
+""",
+ """\t\t\t\tlabel: [_('%d IPv6-only hosts')],
+\t\t\t\tcolor: '#56b4e9'
+"""),
+("""\t\t\t\tlabel: [_('%d dual-stack hosts')],
+\t\t\t\tcolor: 'hsl(50, 100%, 50%)'
+""",
+ """\t\t\t\tlabel: [_('%d dual-stack hosts')],
+\t\t\t\tcolor: '#f0e442'
+"""),
 ]
 
 for old, new in pairs:
