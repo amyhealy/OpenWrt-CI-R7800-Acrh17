@@ -15,14 +15,43 @@ permissions: write-all
 jobs:
   auto_clean:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Delete old Releases and Workflows
+      - name: Delete old Workflow runs
         uses: ophub/delete-releases-workflows@main
         with:
           gh_token: ${{secrets.GITHUB_TOKEN}}
-          delete_releases: true
-          # 保留最近 2 个 Release，新固件编译失败时还有上一版可用
-          releases_keep_latest: 2
-          delete_tags: true
+          # Release 改由下一步按天数清理（固定 3 天），这里只清工作流运行记录
+          delete_releases: false
+          delete_tags: false
           delete_workflows: true
-          workflows_keep_day: 1
+          # 保留最近 3 天的工作流运行记录
+          workflows_keep_day: 3
+
+      - name: Delete Releases older than 3 days
+        run: |
+          set -euo pipefail
+
+          # 固件 Release 按发布时间保留 3 天；另外至少保留最新 2 个兜底，
+          # 这样即使连续几天编译失败也不会一个可用固件都不剩
+          KEEP_DAYS=3
+          MIN_KEEP=2
+          cutoff=$(( $(date -u +%s) - KEEP_DAYS * 86400 ))
+
+          # gh release list 按发布时间从新到旧排列，前 MIN_KEEP 个无条件跳过
+          gh release list --limit 100 --json tagName,publishedAt,createdAt \
+            --jq '.[] | [.tagName, (.publishedAt // .createdAt)] | @tsv' |
+          awk -v min="$MIN_KEEP" 'NR > min { print }' |
+          while IFS=$'\t' read -r tag ts; do
+            [ -n "$tag" ] || continue
+            published=$(date -u -d "$ts" +%s)
+            if [ "$published" -lt "$cutoff" ]; then
+              echo "Deleting release $tag (published $ts)"
+              gh release delete "$tag" --yes --cleanup-tag ||
+                echo "warning: failed to delete release $tag"
+            else
+              echo "Keeping release $tag (published $ts)"
+            fi
+          done

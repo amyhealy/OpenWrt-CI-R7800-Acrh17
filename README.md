@@ -51,7 +51,7 @@ files/               直接覆盖进固件的文件（当前为空，wifi 已改
 
 ## 几点说明
 
-- 每天构建会先清理旧 Release，保留最近 2 个；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
+- 每天构建会先清理旧 Release，**固件 Release 保留最近 3 天**（按发布时间算，另至少保留最新 2 个兜底），工作流运行记录保留 3 天；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
 - 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-nodocker-` 标识和编译时间。
 - 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
 - 主题锁的是 argon **v2.4.8**，设置页来自 `luci-app-argon-config v2.5.0-beta.1`（v2 系列主题本体不含设置页，两个包必须同时装）。配色补丁改的是 `luci-app-argon-config/root/etc/config/argon`。
