@@ -1,4 +1,4 @@
-# OpenWrt-CI-r7800-acrh17-nodocker
+# OpenWrt-CI-r7800-acrh17
 
 基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
 
