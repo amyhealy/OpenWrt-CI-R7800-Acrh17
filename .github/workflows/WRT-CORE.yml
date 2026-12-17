@@ -427,8 +427,10 @@ jobs:
             apk add --allow-untrusted ./packages/*.apk，老固件用 opkg install ./packages/*.ipk）
 
             ----
-            R7800：原厂固件刷 factory.img；已刷 OpenWrt 用 sysupgrade.bin。
-            ACRH17：原厂固件需先刷 initramfs-kernel 过渡，再 sysupgrade
+            R7800：原厂固件刷 ${{env.WRT_PREFIX}}-squashfs-factory-owrt-${{env.WRT_DATE}}.img；
+            已刷 OpenWrt 用 ${{env.WRT_PREFIX}}-squashfs-sysupgrade-owrt-${{env.WRT_DATE}}.bin。
+            ACRH17：原厂固件需先刷 ${{env.WRT_PREFIX}}-initramfs-uImage-owrt-${{env.WRT_DATE}}.itb 过渡，
+            再刷 ${{env.WRT_PREFIX}}-squashfs-sysupgrade-owrt-${{env.WRT_DATE}}.bin
             （镜像上限已按 124 MiB 的 ubi 卷放开，ASUS 原厂 Web 升级页会拒收，必须走这条路径）。
 
   cache-rollover:
