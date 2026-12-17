@@ -94,7 +94,7 @@ jobs:
             libbpf-dev libclang-dev libdw-dev libelf-dev libncurses-dev libssl-dev lld \
             llvm ninja-build patch perl pkgconf python3 python3-cryptography \
             python3-dev python3-packaging python3-pyelftools python3-setuptools qemu-utils rsync swig \
-            unzip wget xz-utils zlib1g-dev zstd
+            unzip wget xz-utils zip zlib1g-dev zstd
 
           sudo timedatectl set-timezone "Asia/Shanghai"
 
@@ -287,6 +287,65 @@ jobs:
           du -h --max-depth=1 | sort -h | tail -n 10
           echo "======================="
 
+      - name: Package Plugins
+        if: ${{ !inputs.WRT_TEST }}
+        run: |
+          ARCHIVE=plugins-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE"
+          OUT="$GITHUB_WORKSPACE/plugins"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+
+          # 只打包这些 luci 插件，外加它们在上面的固件里缺的依赖；全部平铺在
+          # packages/ 下，不再按 <架构>/<feed> 分层。依赖关系用构建机自带的 host
+          # apk 从 .apk/.ipk 里读，固件 .manifest 里已经装了的依赖不再重复打包。
+          # 不在本仓库源码/本机型范围内的（athena-led / honk / qca-ppe-qos）由
+          # --allow-missing 告警跳过，不影响固件出包。
+          python3 "$GITHUB_WORKSPACE/Scripts/pack-plugins.py" \
+            --build ./wrt \
+            --out "$OUT" \
+            --allow-missing \
+            --include \
+              luci-app-argon-config \
+              luci-app-athena-led \
+              luci-app-autoreboot \
+              luci-app-cifs-mount \
+              luci-app-ddns-go \
+              luci-app-ddnsto \
+              luci-app-homeproxy \
+              luci-app-honk \
+              luci-app-nlbwmon \
+              luci-app-openclash \
+              luci-app-openlist \
+              luci-app-qbittorrent \
+              luci-app-qca-ppe-qos \
+              luci-app-samba4 \
+              luci-app-upnp \
+              luci-app-usb-printer \
+              luci-app-vlmcsd \
+              luci-app-vnstat2 \
+              luci-app-vsftpd \
+              luci-app-wifihistory \
+              luci-app-wifischedule \
+              luci-app-wol \
+              luci-app-zerotier \
+              luci-theme-argon
+
+          cd "$OUT/root"
+
+          # 优先 zip（Windows 上双击就能开）；没有 zip 或者压失败就退回 tar.gz，
+          # 这一步挂了不影响固件出包，只会在日志里留一行。
+          if command -v zip >/dev/null 2>&1 && zip -r -q "$OUT/$ARCHIVE.zip" .; then
+            ARCHIVE_FILE="$OUT/$ARCHIVE.zip"
+          else
+            rm -f "$OUT/$ARCHIVE.zip"
+            ARCHIVE_FILE="$OUT/$ARCHIVE.tar.gz"
+            tar -czf "$ARCHIVE_FILE" . || echo "!! plugin archive failed (zip and tar)"
+          fi
+
+          echo "WRT_PKGS=$(find "$OUT/root/packages" -maxdepth 1 -type f | wc -l)" >> $GITHUB_ENV
+          echo "plugins: $(du -sh "$OUT/root/packages" | cut -f1) uncompressed"
+          ls -lh "$OUT"/plugins-* 2>/dev/null || echo "!! plugin archive missing"
+
       - name: Package Firmware
         run: |
           cd ./wrt/ && mkdir -p ./upload/
@@ -318,7 +377,10 @@ jobs:
         uses: softprops/action-gh-release@master
         with:
           tag_name: ${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{env.WRT_BRANCH}}-${{env.WRT_DATE}}
-          files: ./wrt/upload/*.*
+          files: |
+            ./wrt/upload/*.*
+            ./plugins/*.zip
+            ./plugins/*.tar.gz
           body: |
             固件配置：${{env.WRT_CONFIG}}
             设备平台：${{env.WRT_TARGET}}/${{env.WRT_SUBTARGET}}
@@ -339,6 +401,9 @@ jobs:
 
             内核版本：${{env.WRT_KVER}}
             插件列表：${{env.WRT_LIST}}
+            插件包：${{env.WRT_PKGS}} 个，见 plugins-*.zip（点名的 luci 插件及其缺失依赖，
+            全部平铺在压缩包的 packages/ 目录里；解压后
+            apk add --allow-untrusted ./packages/*.apk，老固件用 opkg install ./packages/*.ipk）
 
             ----
             R7800：原厂固件刷 factory.img；已刷 OpenWrt 用 sysupgrade.bin。
