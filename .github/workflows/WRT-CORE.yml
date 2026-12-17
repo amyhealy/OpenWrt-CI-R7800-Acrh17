@@ -114,6 +114,14 @@ jobs:
           WRT_CACHE_PREFIX="wrt-$WRT_CACHE_SOURCE-$WRT_CACHE_BRANCH-$WRT_CACHE_TARGET"
           # 配置名尾部即固件标识：IPQ806X-R7800 → R7800，IPQ40XX-ACRH17 → ACRH17
           WRT_FLAVOR=${WRT_CONFIG##*-}
+          # 产物统一命名：qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>
+          # R7800 → qualcommax-ipq806x-R7800-...；ACRH17 → qualcommax-ipq40xx-Acrh17-...
+          case "$WRT_FLAVOR" in
+            R7800) WRT_DEVICE="R7800" ;;
+            ACRH17) WRT_DEVICE="Acrh17" ;;
+            *) WRT_DEVICE="$WRT_FLAVOR" ;;
+          esac
+          WRT_PREFIX="qualcommax-$WRT_TARGET-$WRT_DEVICE"
 
           {
             echo "WRT_INFO=${WRT_SOURCE%%/*}"
@@ -124,6 +132,8 @@ jobs:
             echo "WRT_SUBTARGET=$WRT_SUBTARGET"
             echo "WRT_TARGET=$WRT_TARGET"
             echo "WRT_FLAVOR=$WRT_FLAVOR"
+            echo "WRT_DEVICE=$WRT_DEVICE"
+            echo "WRT_PREFIX=$WRT_PREFIX"
             echo "WRT_KVER=none"
             echo "WRT_LIST=none"
           } >> "$GITHUB_ENV"
@@ -290,7 +300,7 @@ jobs:
       - name: Package Plugins
         if: ${{ !inputs.WRT_TEST }}
         run: |
-          ARCHIVE=plugins-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE"
+          ARCHIVE=plugins-"$WRT_PREFIX"-owrt-"$WRT_DATE"
           OUT="$GITHUB_WORKSPACE/plugins"
           rm -rf "$OUT"
           mkdir -p "$OUT"
@@ -350,7 +360,7 @@ jobs:
         run: |
           cd ./wrt/ && mkdir -p ./upload/
 
-          cp -f ./.config ./upload/Config-"$WRT_CONFIG"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_DATE".txt
+          cp -f ./.config ./upload/"$WRT_PREFIX"-config-owrt-"$WRT_DATE".txt
 
           if [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \; | sort -u | paste -sd ',')" >> $GITHUB_ENV
@@ -359,15 +369,26 @@ jobs:
             # 元数据文件不随固件上传
             find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
 
-            # 统一命名：<平台>-<子平台>-<设备>-<镜像类型>-<源码>-<分支>-<标识>-<时间>.<后缀>
-            for FILE in $(find ./bin/targets/ -type f -iname "*$WRT_TARGET*") ; do
-              EXT=$(basename $FILE | cut -d '.' -f 2-)
-              NAME=$(basename $FILE | cut -d '.' -f 1 | grep -io "\($WRT_TARGET\).*")
-              NEW_FILE="$NAME"-"$WRT_INFO"-"$WRT_BRANCH"-"$WRT_FLAVOR"-"$WRT_DATE"."$EXT"
-              mv -f $FILE ./upload/$NEW_FILE
-            done
-
-            find ./bin/targets/ -type f -exec mv -f {} ./upload/ \;
+            # 固件统一命名：
+            #   qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>
+            #   R7800  : qualcommax-ipq806x-R7800-squashfs-sysupgrade-owrt-<日期-时间>.bin
+            #   ACRH17 : qualcommax-ipq40xx-Acrh17-squashfs-sysupgrade-owrt-<日期-时间>.bin
+            while IFS= read -r FILE; do
+              BASE=$(basename "$FILE")
+              if [[ "$BASE" == *.manifest ]]; then
+                mv -f "$FILE" "./upload/$WRT_PREFIX-manifest-owrt-$WRT_DATE.manifest"
+                continue
+              fi
+              # 去掉 <target>-<subtarget>-<原始机型>- 前缀，只保留镜像类型
+              KIND=$(echo "$BASE" | sed -E 's/^.*-(squashfs-|initramfs-)/\1/')
+              if [[ "$KIND" == "$BASE" ]]; then
+                mv -f "$FILE" "./upload/$BASE"
+              elif [[ "$KIND" == *.* ]]; then
+                mv -f "$FILE" "./upload/$WRT_PREFIX-${KIND%.*}-owrt-$WRT_DATE.${KIND##*.}"
+              else
+                mv -f "$FILE" "./upload/$WRT_PREFIX-$KIND-owrt-$WRT_DATE"
+              fi
+            done < <(find ./bin/targets/ -type f)
 
             ls -lh ./upload/
             make clean -j$(nproc)
@@ -376,7 +397,7 @@ jobs:
       - name: Release Firmware
         uses: softprops/action-gh-release@master
         with:
-          tag_name: ${{env.WRT_CONFIG}}-${{env.WRT_INFO}}-${{env.WRT_BRANCH}}-${{env.WRT_DATE}}
+          tag_name: ${{env.WRT_PREFIX}}-owrt-${{env.WRT_DATE}}
           files: |
             ./wrt/upload/*.*
             ./plugins/*.zip
