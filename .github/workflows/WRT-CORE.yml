@@ -112,7 +112,7 @@ jobs:
           WRT_CACHE_BRANCH=${WRT_BRANCH//\//-}
           WRT_CACHE_TARGET="$WRT_TARGET-$WRT_SUBTARGET"
           WRT_CACHE_PREFIX="wrt-$WRT_CACHE_SOURCE-$WRT_CACHE_BRANCH-$WRT_CACHE_TARGET"
-          # 配置名尾部即固件标识：...-NODOCKER
+          # 配置名尾部即固件标识：IPQ806X-R7800 → R7800，IPQ40XX-ACRH17 → ACRH17
           WRT_FLAVOR=${WRT_CONFIG##*-}
 
           {
@@ -323,7 +323,7 @@ jobs:
             固件配置：${{env.WRT_CONFIG}}
             设备平台：${{env.WRT_TARGET}}/${{env.WRT_SUBTARGET}}
 
-            版本标识：NODOCKER（不含 Docker/容器相关组件）
+            版本标识：${{env.WRT_FLAVOR}}（不含 Docker/容器相关组件）
             内含 sysupgrade / factory / initramfs 等镜像，请按机型取用。
 
             源码：${{env.WRT_REPO}}

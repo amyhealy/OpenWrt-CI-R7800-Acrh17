@@ -36,11 +36,11 @@ jobs:
       matrix:
         #每台设备一个条目：配置名 + 主机名成对出现，避免主机名只能共用同一个值
         include:
-          - CONFIG: IPQ806X-R7800-NODOCKER
+          - CONFIG: IPQ806X-R7800
             HOST: r7800
             SOURCE: immortalwrt/immortalwrt
             BRANCH: openwrt-25.12
-          - CONFIG: IPQ40XX-ACRH17-NODOCKER
+          - CONFIG: IPQ40XX-ACRH17
             HOST: Acrh17
             SOURCE: immortalwrt/immortalwrt
             BRANCH: openwrt-25.12

@@ -22,12 +22,12 @@ ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / R
 .github/scripts/     宿主机构建环境准备（Go bootstrap、Python PGO）
 Config/              编译配置：GENERAL.txt 公共部分，两台设备各一份
 Scripts/             Settings.sh（改默认值）、Packages.sh（换包/锁版本）、Handles.sh（小修补）
-files/               直接覆盖进固件的文件（当前为空，wifi 已改用源码默认值）
+files/               直接覆盖进固件的文件（nlbwmon 协议表、vnstat/nlbwmon 的 uci-defaults 修复）
 ```
 
 ## 使用方法
 
-1. 把整个目录推到 GitHub 新仓库。**仓库名建议 `OpenWrt-CI-r7800-acrh17-nodocker`** —— GitHub 仓库名不允许出现 `/`，所以两台设备用 `-` 并列。
+1. 把整个目录推到 GitHub 新仓库。**仓库名建议 `OpenWrt-CI-R7800-Acrh17`** —— GitHub 仓库名不允许出现 `/`，所以两台设备用 `-` 并列。
 2. 仓库 `Settings → Actions → General → Workflow permissions` 选 **Read and write**（发 Release、清缓存需要）。
 3. `Actions → OpenWrt-CI → Run workflow` 手动跑一次；或等每天的定时任务（北京时间 05:21，先由 Auto-Clean 清旧包再编译）。
 4. 编完在 `Releases` 里下载。
@@ -52,7 +52,7 @@ files/               直接覆盖进固件的文件（当前为空，wifi 已改
 ## 几点说明
 
 - 每天构建会先清理旧 Release，**固件 Release 保留最近 3 天**（按发布时间算，另至少保留最新 2 个兜底），工作流运行记录保留 3 天；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
-- 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-nodocker-` 标识和编译时间。
+- 打包时保留 sysupgrade / factory / initramfs 三类镜像，文件名统一带上 `-R7800-` / `-ACRH17-` 版本标识和编译时间（取自配置名尾部，例如 `IPQ40XX-ACRH17` → `ACRH17`）。
 - 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
 - 主题锁的是 argon **v2.4.8**，设置页来自 `luci-app-argon-config v2.5.0-beta.1`（v2 系列主题本体不含设置页，两个包必须同时装）。配色补丁改的是 `luci-app-argon-config/root/etc/config/argon`。
 - **内置 coremark 跑分**：`Config/GENERAL.txt` 里加了 `CONFIG_PACKAGE_coremark=y`（feeds/packages `utils/coremark`，默认 `-O3` + 多线程 16 线程，跟随包默认配置）。装上后 `/bin/coremark` 可手动跑；包自带的 uci-defaults 和 postinst 会往 `/etc/crontabs/root` 写一条 `0 4 * * * /etc/coremark.sh`，每天 04:00 把结果写到 `/etc/bench.log`（`CoreMark 1.0` 分数），首次启动也会跑一次。不想让它定时跑就删掉 root 的 crontab 里那条。

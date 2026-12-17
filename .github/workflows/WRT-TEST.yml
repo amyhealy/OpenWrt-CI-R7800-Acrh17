@@ -10,12 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       CONFIG:
-        default: 'IPQ806X-R7800-NODOCKER'
+        default: 'IPQ806X-R7800'
         required: true
         type: choice
         options:
-          - IPQ806X-R7800-NODOCKER
-          - IPQ40XX-ACRH17-NODOCKER
+          - IPQ806X-R7800
+          - IPQ40XX-ACRH17
       SOURCE:
         default: 'immortalwrt/immortalwrt'
         required: true
