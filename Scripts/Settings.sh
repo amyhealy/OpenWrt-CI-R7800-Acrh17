@@ -2,6 +2,34 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
+#内核版本：统一锁定到 6.12.123
+# ---------------------------------------------------------------------------
+#上游 immortalwrt/immortalwrt 的 openwrt-25.12 分支当前 target/linux/generic/kernel-6.12
+#还停留在 6.12.121。这里在下载/编译前直接改写版本和 tarball SHA256，
+#让两台设备都按 kernel.org 的 linux-6.12.123.tar.xz 编译。
+#hash 是 linux-6.12.123.tar.xz 的 SHA256（用于 OpenWrt 下载校验）。
+KERNEL_VER="6.12.123"
+KERNEL_HASH="392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5"
+KERNEL_MK="./target/linux/generic/kernel-6.12"
+if [ -f "$KERNEL_MK" ]; then
+	CUR_KVER=$(grep -oP '^LINUX_VERSION-6\.12\s*=\s*\K\S+' "$KERNEL_MK" | head -n 1)
+	if [ -n "$CUR_KVER" ]; then
+		if [ "6.12$CUR_KVER" != "$KERNEL_VER" ]; then
+			sed -i -E "s/^LINUX_VERSION-6\.12\s*=.*/LINUX_VERSION-6.12 = .${KERNEL_VER##*.}/" "$KERNEL_MK"
+			sed -i -E '/^LINUX_KERNEL_HASH-6\.12(\.[0-9]+)?\s*=/d' "$KERNEL_MK"
+			echo "LINUX_KERNEL_HASH-$KERNEL_VER = $KERNEL_HASH" >> "$KERNEL_MK"
+			echo "kernel: 6.12$CUR_KVER -> $KERNEL_VER (hash pinned)"
+		else
+			echo "kernel: $KERNEL_VER already configured upstream"
+		fi
+	else
+		echo "!! kernel: LINUX_VERSION-6.12 not found in $KERNEL_MK"
+	fi
+	grep -E '^LINUX_VERSION-6\.12|^LINUX_KERNEL_HASH-6\.12' "$KERNEL_MK" || true
+else
+	echo "!! kernel: $KERNEL_MK not found; kernel version left unchanged"
+fi
+
 #移除 luci-app-attendedsysupgrade（自编固件不走官方在线升级）
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "/attendedsysupgrade/d" {} + 2>/dev/null || true
 
