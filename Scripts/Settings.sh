@@ -30,6 +30,20 @@ else
 	echo "!! kernel: $KERNEL_MK not found; kernel version left unchanged"
 fi
 
+#内核补丁覆盖：把仓库 patches/ 下的文件按相对路径覆盖进构建树
+# ---------------------------------------------------------------------------
+#6.12.123 合入了 6.12.122 的 b53 改动（b53_arl_read 改用 addr），上游
+#openwrt-25.12 已有对应修补，而 immortalwrt 还停在 6.12.121 的旧 hunk，
+#直接升内核会让 611-04-v6.17-net-dsa-b53-add-support-for-FDB-operations-
+#on-5325-5365.patch 的 Hunk #2 冲突。这里用 openwrt/openwrt openwrt-25.12
+#同款补丁覆盖它（已对 6.12.123 源码干跑验证可干净应用）。
+if [ -d "$GITHUB_WORKSPACE/patches" ] && [ -n "$(find "$GITHUB_WORKSPACE/patches" -type f -print -quit)" ]; then
+	echo "patches/ overlay: $(find "$GITHUB_WORKSPACE/patches" -type f | wc -l) file(s)"
+	cp -a "$GITHUB_WORKSPACE/patches/." ./
+else
+	echo "patches/ overlay: none"
+fi
+
 #移除 luci-app-attendedsysupgrade（自编固件不走官方在线升级）
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "/attendedsysupgrade/d" {} + 2>/dev/null || true
 
