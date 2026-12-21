@@ -44,6 +44,17 @@ else
 	echo "patches/ overlay: none"
 fi
 
+#6.12.123 已内置 ipq806x 的 stmmac dwmac1000 校验和修复（上游提交 2dd48c4615），
+#旧的 target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-
+#from-dropping-che.patch 会与内置代码冲突（Hunk #1 FAILED），升到 6.12.123 时移除。
+if [ "$KERNEL_VER" = "6.12.123" ]; then
+	OBSOLETE_STMMAC_PATCH="./target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-from-dropping-che.patch"
+	if [ -f "$OBSOLETE_STMMAC_PATCH" ]; then
+		rm -f "$OBSOLETE_STMMAC_PATCH"
+		echo "kernel: removed obsolete ipq806x stmmac 302 patch (already in 6.12.123)"
+	fi
+fi
+
 #移除 luci-app-attendedsysupgrade（自编固件不走官方在线升级）
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "/attendedsysupgrade/d" {} + 2>/dev/null || true
 
