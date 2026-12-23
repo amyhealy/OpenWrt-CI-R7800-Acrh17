@@ -315,7 +315,6 @@ jobs:
             --out "$OUT" \
             --allow-missing \
             --include \
-              luci-app-argon-config \
               luci-app-athena-led \
               luci-app-autoreboot \
               luci-app-cifs-mount \

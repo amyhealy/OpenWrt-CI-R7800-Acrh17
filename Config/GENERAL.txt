@@ -10,10 +10,9 @@ CONFIG_PACKAGE_luci-app-firewall=y
 CONFIG_PACKAGE_luci-app-package-manager=y
 
 #主题 argon
-#主题锁 v2.4.8、设置页 luci-app-argon-config 锁 v2.5.0-beta.1（见 Scripts/Packages.sh），
-#两个包是一套：v2 系列主题本体不含设置页，配色/壁纸/透明度都在 config 包里。
+#直接使用源码 feeds 里的 luci-theme-argon，随源码更新（当前 3.1.4，已内置
+#luci-app-argon-config 设置页与 /etc/config/argon，不再单独锁版本）
 CONFIG_PACKAGE_luci-theme-argon=y
-CONFIG_PACKAGE_luci-app-argon-config=y
 
 #nodocker：容器相关组件全部关闭
 #R7800 / ACRH17 都是 128M NAND，docker 那套既装不下也跑不动

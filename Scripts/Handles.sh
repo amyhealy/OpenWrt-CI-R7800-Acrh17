@@ -23,13 +23,13 @@ FIX() {
 
 #修改 argon 主题字体和颜色
 # ---------------------------------------------------------------------------
-# 配置文件在 luci-app-argon-config 包里（root/etc/config/argon），v2.4.8 的主题
-# 仓库里没有内嵌 config 包——照抄 athena 那种 "$PACKAGE_PATH/luci-theme-argon/
-# luci-app-argon-config/root/etc/config/argon" 的路径在 v2.4.8 上是不存在的，
-# sed 会直接报 "No such file"，FIX 只会打印一行 fix failed，配色永远不会生效。
-# 这里指向真实路径，并把嵌套旧路径作为兜底（万一以后又改用带内嵌包的版本）。
-ARGON_CFG="$PACKAGE_PATH/luci-app-argon-config/root/etc/config/argon"
-[ -f "$ARGON_CFG" ] || ARGON_CFG="$PACKAGE_PATH/luci-theme-argon/luci-app-argon-config/root/etc/config/argon"
-FIX "theme-argon" "$PACKAGE_PATH/luci-app-argon-config" sed -i \
+#主题包直接来自源码 feeds（luci-theme-argon，随源码更新；3.x 起设置页与
+# root/etc/config/argon 已内置进主题包，不再有单独的 luci-app-argon-config）。
+# feeds install 后包在 ./package/feeds/luci/luci-theme-argon，
+# 兼容非 feeds 直接放 ./package/luci-theme-argon 的情况。
+ARGON_DIR="$PACKAGE_PATH/feeds/luci/luci-theme-argon"
+[ -d "$ARGON_DIR" ] || ARGON_DIR="$PACKAGE_PATH/luci-theme-argon"
+ARGON_CFG="$ARGON_DIR/root/etc/config/argon"
+FIX "theme-argon" "$ARGON_DIR" sed -i \
 	"s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'none'/'bing'/g; s/'600'/'normal'/g" \
 	"$ARGON_CFG"

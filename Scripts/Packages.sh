@@ -43,27 +43,10 @@ UPDATE_PACKAGE() {
 # 调用示例
 # UPDATE_PACKAGE "luci-app-oaf" "destan19/OpenAppFilter" "master" "" "open-app-filter oaf"
 
-# 主题 argon：锁定官方 tag v2.4.8（annotated tag → 提交 9f5d1e7，
-# PKG_VERSION 2.4.8 / PKG_RELEASE 20261008）。用 tag 而非分支，上游分支再动也不会漂移。
-# v2 系列没有把设置页做进主题本体，必须配 luci-app-argon-config v2.5.0-beta.1 一起用；
-# 这是 v3（3.2.1）之前一直被验证的组合，配色 / 壁纸 / 透明度都在 config 包里调。
-UPDATE_PACKAGE "argon" "jerrykuku/luci-theme-argon" "v2.4.8"
-UPDATE_PACKAGE "argon-config" "jerrykuku/luci-app-argon-config" "v2.5.0-beta.1"
-
-# 让 argon 主题真正替换 feeds 里的版本
-# UPDATE_PACKAGE 只是把仓库 clone 到构建根目录，而 OpenWrt 只扫描 ./package
-# 与 ./package/feeds，所以必须手动移进 ./package，锁定版本才会生效。
-# feeds/luci 里自带的 luci-theme-argon 是 3.x，不删掉会与锁定版本同名冲突。
-for ARGON_PKG in luci-theme-argon luci-app-argon-config; do
-	[ -d "./$ARGON_PKG" ] || continue
-	rm -rf "./feeds/luci/themes/$ARGON_PKG" \
-		"./feeds/luci/applications/$ARGON_PKG" \
-		"./package/feeds/luci/$ARGON_PKG" \
-		"./package/$ARGON_PKG"
-	mkdir -p ./package
-	mv -f "./$ARGON_PKG" "./package/$ARGON_PKG"
-	echo "argon: $ARGON_PKG taken from clone -> package/$ARGON_PKG"
-done
+# 主题 argon：不再单独克隆/锁版本，直接使用源码 feeds（immortalwrt/luci
+# openwrt-25.12）里的 luci-theme-argon，随源码更新。当前 feeds 版本 3.1.4
+# （PKG_PROVIDES:=luci-app-argon-config，设置页/配置文件已内置在主题包里）。
+# 新版兼容旧包名，无需再维护 v2.4.8 + luci-app-argon-config v2.5.0-beta.1 的组合。
 
 # DDNSTO（linkease 官方仓库）：一个仓库里同时有 ddnsto 后端和 luci-app-ddnsto，
 # feeds 里没有，整仓克隆到 ./package/ddnsto 即可——OpenWrt 会按
