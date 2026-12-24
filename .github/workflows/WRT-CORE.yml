@@ -114,14 +114,15 @@ jobs:
           WRT_CACHE_PREFIX="wrt-$WRT_CACHE_SOURCE-$WRT_CACHE_BRANCH-$WRT_CACHE_TARGET"
           # 配置名尾部即固件标识：IPQ806X-R7800 → R7800，IPQ40XX-ACRH17 → ACRH17
           WRT_FLAVOR=${WRT_CONFIG##*-}
-          # 产物统一命名：qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>
-          # R7800 → qualcommax-ipq806x-R7800-...；ACRH17 → qualcommax-ipq40xx-Acrh17-...
+          # 产物统一命名：Qualcommax-<IPQ806X|IPQ40XX>-<设备>-<镜像类型>-owrt-<日期-时间>
+          # R7800 → Qualcommax-IPQ806X-R7800-...；ACRH17 → Qualcommax-IPQ40XX-Acrh17-...
           case "$WRT_FLAVOR" in
             R7800) WRT_DEVICE="R7800" ;;
             ACRH17) WRT_DEVICE="Acrh17" ;;
             *) WRT_DEVICE="$WRT_FLAVOR" ;;
           esac
-          WRT_PREFIX="qualcommax-$WRT_TARGET-$WRT_DEVICE"
+          WRT_TARGET_UPPER=$(echo "$WRT_TARGET" | tr 'a-z' 'A-Z')
+          WRT_PREFIX="Qualcommax-$WRT_TARGET_UPPER-$WRT_DEVICE"
 
           {
             echo "WRT_INFO=${WRT_SOURCE%%/*}"
@@ -369,9 +370,9 @@ jobs:
             find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
 
             # 固件统一命名：
-            #   qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>
-            #   R7800  : qualcommax-ipq806x-R7800-squashfs-sysupgrade-owrt-<日期-时间>.bin
-            #   ACRH17 : qualcommax-ipq40xx-Acrh17-squashfs-sysupgrade-owrt-<日期-时间>.bin
+            #   Qualcommax-<IPQ806X|IPQ40XX>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>
+            #   R7800  : Qualcommax-IPQ806X-R7800-squashfs-sysupgrade-owrt-<日期-时间>.bin
+            #   ACRH17 : Qualcommax-IPQ40XX-Acrh17-squashfs-sysupgrade-owrt-<日期-时间>.bin
             while IFS= read -r FILE; do
               BASE=$(basename "$FILE")
               if [[ "$BASE" == *.manifest ]]; then
