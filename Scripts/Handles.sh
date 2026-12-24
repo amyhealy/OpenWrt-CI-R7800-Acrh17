@@ -23,13 +23,13 @@ FIX() {
 
 #修改 argon 主题字体和颜色
 # ---------------------------------------------------------------------------
-#主题包直接来自源码 feeds（luci-theme-argon，随源码更新；3.x 起设置页与
-# root/etc/config/argon 已内置进主题包，不再有单独的 luci-app-argon-config）。
-# feeds install 后包在 ./package/feeds/luci/luci-theme-argon，
-# 兼容非 feeds 直接放 ./package/luci-theme-argon 的情况。
-ARGON_DIR="$PACKAGE_PATH/feeds/luci/luci-theme-argon"
-[ -d "$ARGON_DIR" ] || ARGON_DIR="$PACKAGE_PATH/luci-theme-argon"
+# v2.4.8 主题本体（jerrykuku/luci-theme-argon）不含 /etc/config/argon，
+# 配置文件在配套的 luci-app-argon-config（jerrykuku/luci-app-argon-config）里，
+# 两个包都由 Scripts/Packages.sh 克隆到 ./package/ 下。
+ARGON_DIR="$PACKAGE_PATH/luci-app-argon-config"
+[ -d "$ARGON_DIR" ] || ARGON_DIR="$PACKAGE_PATH/feeds/luci/luci-app-argon-config"
 ARGON_CFG="$ARGON_DIR/root/etc/config/argon"
+[ -f "$ARGON_CFG" ] || ARGON_CFG="$PACKAGE_PATH/luci-theme-argon/root/etc/config/argon"
 FIX "theme-argon" "$ARGON_DIR" sed -i \
 	"s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'none'/'bing'/g; s/'600'/'normal'/g" \
 	"$ARGON_CFG"

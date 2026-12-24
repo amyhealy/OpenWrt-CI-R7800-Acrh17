@@ -49,8 +49,14 @@ echo "system: hostname=$WRT_NAME lan_ip=$WRT_IP (patched into $CFG_FILE)"
 #配置文件修改
 echo "CONFIG_PACKAGE_luci=y" >> ./.config
 echo "CONFIG_LUCI_LANG_zh_Hans=y" >> ./.config
-#主题直接用源码 feeds 里的 luci-theme-argon，随源码更新；3.x 起设置页已内置在主题包
+#主题锁定 jerrykuku/luci-theme-argon v2.4.8 + luci-app-argon-config v2.5.0-beta.1
+#（见 Scripts/Packages.sh）；v2 系列设置页在单独的 config 包里
 echo "CONFIG_PACKAGE_luci-theme-$WRT_THEME=y" >> ./.config
+echo "CONFIG_PACKAGE_luci-app-$WRT_THEME-config=y" >> ./.config
+#默认主题 Argon：collections 默认依赖已改成 luci-theme-argon，且主题包自带的
+#30_luci-theme-argon 与 files/etc/uci-defaults/99-argon-default-theme 首启都会写
+#luci.main.mediaurlbase=/luci-static/argon
+echo "theme: default LuCI theme = Argon (luci-theme-argon 2.4.8)"
 
 #cpufreq：只关 LuCI 调频页面，内核/用户态 cpufreq 一律保留
 # ---------------------------------------------------------------------------

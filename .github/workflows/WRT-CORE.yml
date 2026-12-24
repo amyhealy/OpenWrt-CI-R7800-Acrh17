@@ -226,6 +226,22 @@ jobs:
             fi
           done
 
+          # Argon 锁定组合：主题 2.4.8 与设置页来自 jerrykuku 两个仓库，必须都落进
+          # final .config；同时确保 Vantage 主题/仪表盘没有被带进固件。
+          for P in luci-theme-argon luci-app-argon-config; do
+            if ! grep -qx "CONFIG_PACKAGE_$P=y" .config; then
+              echo "::error::CONFIG_PACKAGE_$P was dropped by defconfig"
+              exit 1
+            fi
+          done
+          for P in luci-theme-vantage luci-app-vantage; do
+            if grep -qE "^CONFIG_PACKAGE_$P=[ym]" .config; then
+              echo "::error::CONFIG_PACKAGE_$P still enabled; Vantage must be removed"
+              exit 1
+            fi
+          done
+          echo "config check: Argon 2.4.8 + luci-app-argon-config enabled; Vantage disabled"
+
           # nlbwmon 本体和它的 LuCI 前端必须都落进 final .config：本体被 defconfig
           # 丢掉时前端还会在，页面能打开但一条数据都没有，最难查。这里早失败。
           grep -E '^CONFIG_PACKAGE_(luci-app-nlbwmon|nlbwmon)=' .config || true
@@ -316,6 +332,7 @@ jobs:
             --out "$OUT" \
             --allow-missing \
             --include \
+              luci-app-argon-config \
               luci-app-athena-led \
               luci-app-autoreboot \
               luci-app-cifs-mount \

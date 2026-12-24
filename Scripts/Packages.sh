@@ -43,10 +43,43 @@ UPDATE_PACKAGE() {
 # 调用示例
 # UPDATE_PACKAGE "luci-app-oaf" "destan19/OpenAppFilter" "master" "" "open-app-filter oaf"
 
-# 主题 argon：不再单独克隆/锁版本，直接使用源码 feeds（immortalwrt/luci
-# openwrt-25.12）里的 luci-theme-argon，随源码更新。当前 feeds 版本 3.1.4
-# （PKG_PROVIDES:=luci-app-argon-config，设置页/配置文件已内置在主题包里）。
-# 新版兼容旧包名，无需再维护 v2.4.8 + luci-app-argon-config v2.5.0-beta.1 的组合。
+# 主题 argon：锁定 jerrykuku/luci-theme-argon v2.4.8 + luci-app-argon-config v2.5.0-beta.1
+# ---------------------------------------------------------------------------
+# v2.4.8 主题本体不带设置页和 /etc/config/argon，必须配单独的
+# luci-app-argon-config v2.5.0-beta.1 一起用：配色、壁纸、透明度都在 config 包里。
+# feeds/luci 自带的 luci-theme-argon 是 3.x（设置页已内置），同名冲突，必须先删掉。
+ARGON_THEME_REPO="https://github.com/jerrykuku/luci-theme-argon.git"
+ARGON_THEME_TAG="v2.4.8"
+ARGON_CFG_REPO="https://github.com/jerrykuku/luci-app-argon-config.git"
+ARGON_CFG_TAG="v2.5.0-beta.1"
+
+rm -rf ./feeds/luci/themes/luci-theme-argon \
+	./feeds/luci/applications/luci-app-argon-config \
+	./package/luci-theme-argon ./package/luci-app-argon-config \
+	./package/feeds/luci/luci-theme-argon ./package/feeds/luci/luci-app-argon-config
+
+if ! git clone --depth=1 --single-branch --branch "$ARGON_THEME_TAG" \
+	"$ARGON_THEME_REPO" ./package/luci-theme-argon; then
+	echo "::error::argon: clone $ARGON_THEME_REPO @ $ARGON_THEME_TAG failed"
+	exit 1
+fi
+if ! git clone --depth=1 --single-branch --branch "$ARGON_CFG_TAG" \
+	"$ARGON_CFG_REPO" ./package/luci-app-argon-config; then
+	echo "::error::argon-config: clone $ARGON_CFG_REPO @ $ARGON_CFG_TAG failed"
+	exit 1
+fi
+
+# 认版本/结构：主题 Makefile 必须是 2.4.8，配置包必须带 /etc/config/argon
+grep -q '^PKG_VERSION:=2\.4\.8$' ./package/luci-theme-argon/Makefile || {
+	echo "::error::argon: expected luci-theme-argon 2.4.8, got: $(grep -m1 '^PKG_VERSION:=' ./package/luci-theme-argon/Makefile)"
+	exit 1
+}
+if [ ! -f ./package/luci-app-argon-config/root/etc/config/argon ]; then
+	echo "::error::argon-config: root/etc/config/argon missing"
+	exit 1
+fi
+echo "argon: luci-theme-argon 2.4.8 ($(git -C ./package/luci-theme-argon rev-parse --short HEAD))"
+echo "argon-config: luci-app-argon-config v2.5.0-beta.1 ($(git -C ./package/luci-app-argon-config rev-parse --short HEAD))"
 
 # DDNSTO（linkease 官方仓库）：一个仓库里同时有 ddnsto 后端和 luci-app-ddnsto，
 # feeds 里没有，整仓克隆到 ./package/ddnsto 即可——OpenWrt 会按

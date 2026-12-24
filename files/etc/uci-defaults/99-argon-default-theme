@@ -1,0 +1,10 @@
+#!/bin/sh
+# 默认主题固定为 Argon（jerrykuku/luci-theme-argon 2.4.8），
+# 与主题包自带的 30_luci-theme-argon 双保险，首启写入 LuCI 主题配置。
+uci batch <<-EOF
+	set luci.themes.Argon=/luci-static/argon
+	set luci.main.mediaurlbase=/luci-static/argon
+	commit luci
+EOF
+
+exit 0
