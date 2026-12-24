@@ -535,3 +535,90 @@ PYEOF
 else
 	echo "::warning::nlbwmon: display.js not found under feeds/luci; static-lease filter skipped"
 fi
+
+# 服务菜单排序：HomeProxy → 宽带监控(nlbwmon) → 网络唤醒(wol) → UPnP IGD & PCP → DDNSTO 远程控制
+# ---------------------------------------------------------------------------
+# LuCI 侧边栏顺序由各包 menu.d/*.json 的 order 决定（ddnsto 还是旧式 Lua
+# controller，order 写在 entry() 的最后一个参数）。这里统一改成 10..14，
+# 让这五个服务项在「服务」菜单里按指定顺序连续排在前面。
+echo "menu order: patching Services entries (homeproxy 10, nlbwmon 11, wol 12, upnp 13, ddnsto 14)"
+if python3 - <<'PYEOF'
+import json
+import os
+import re
+
+errors = []
+
+def load_json(path):
+    with open(path, encoding='utf-8') as fh:
+        return json.load(fh)
+
+def save_json(path, data):
+    with open(path, 'w', encoding='utf-8', newline='') as fh:
+        json.dump(data, fh, indent='\t', ensure_ascii=False)
+        fh.write('\n')
+
+# menu.d 的几种可能位置：feeds 安装后的副本，或 Packages.sh 直接克隆到 package/ 下
+json_targets = [
+    ('admin/services/homeproxy', 10, [
+        './package/luci-app-homeproxy/root/usr/share/luci/menu.d/luci-app-homeproxy.json',
+        './feeds/luci/applications/luci-app-homeproxy/root/usr/share/luci/menu.d/luci-app-homeproxy.json',
+    ]),
+    ('admin/services/nlbw', 11, [
+        './feeds/luci/applications/luci-app-nlbwmon/root/usr/share/luci/menu.d/luci-app-nlbwmon.json',
+    ]),
+    ('admin/services/wol', 12, [
+        './feeds/luci/applications/luci-app-wol/root/usr/share/luci/menu.d/luci-app-wol.json',
+    ]),
+    ('admin/services/upnp', 13, [
+        './feeds/luci/applications/luci-app-upnp/root/usr/share/luci/menu.d/luci-app-upnp.json',
+    ]),
+]
+
+changed = []
+for key, order, paths in json_targets:
+    path = next((p for p in paths if os.path.isfile(p)), None)
+    if not path:
+        errors.append("menu json missing for %s: tried %s" % (key, paths))
+        continue
+    data = load_json(path)
+    entry = data.get(key)
+    if not isinstance(entry, dict):
+        errors.append("menu key %s missing in %s" % (key, path))
+        continue
+    if entry.get('order') != order:
+        entry['order'] = order
+        save_json(path, data)
+        changed.append("%s=%d (%s)" % (key, order, path))
+
+# ddnsto 使用 Lua controller 注册菜单项，order 是 entry() 最后一个参数
+ddnsto = next((p for p in [
+    './package/ddnsto/luci-app-ddnsto/luasrc/controller/ddnsto.lua',
+    './feeds/luci/applications/luci-app-ddnsto/luasrc/controller/ddnsto.lua',
+] if os.path.isfile(p)), None)
+if not ddnsto:
+    errors.append("ddnsto controller lua not found")
+else:
+    with open(ddnsto, encoding='utf-8') as fh:
+        src = fh.read()
+    pat = re.compile(r'(entry\(\s*\{\s*"admin"\s*,\s*"services"\s*,\s*"ddnsto"\s*\}\s*,\s*firstchild\(\)\s*,\s*_\([^)]*\)\s*,\s*)\d+(\s*\))')
+    new_src, n = pat.subn(r'\g<1>14\2', src)
+    if n != 1:
+        errors.append("ddnsto entry order anchor matched %d times in %s" % (n, ddnsto))
+    elif new_src != src:
+        with open(ddnsto, 'w', encoding='utf-8', newline='') as fh:
+            fh.write(new_src)
+        changed.append("admin/services/ddnsto=14 (%s)" % ddnsto)
+
+if errors:
+    for e in errors:
+        print("!! menu order: " + e)
+    raise SystemExit(1)
+
+print("menu order: " + ("updated " + ", ".join(changed) if changed else "already up to date"))
+PYEOF
+then
+	echo "menu order: Services entries sorted (HomeProxy / Bandwidth Monitor / Wake on LAN / UPnP IGD & PCP / DDNSTO)"
+else
+	echo "::warning::menu order: patch failed; service entries keep upstream order"
+fi

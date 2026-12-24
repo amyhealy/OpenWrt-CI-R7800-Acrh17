@@ -352,7 +352,6 @@ jobs:
               luci-app-vnstat2 \
               luci-app-vsftpd \
               luci-app-wifihistory \
-              luci-app-wifischedule \
               luci-app-wol \
               luci-app-zerotier \
               luci-theme-argon
