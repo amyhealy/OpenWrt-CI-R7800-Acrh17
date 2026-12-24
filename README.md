@@ -2,7 +2,7 @@
 
 基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
 
-源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `openwrt-25.12`（内核随上游更新，当前 Linux 6.12.122）。
+源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `openwrt-25.12`（内核锁定 Linux 6.12.123）。
 
 参考 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker) 的项目结构改写，把编译目标换成了 ipq806x / ipq40xx 这两台设备。
 
@@ -52,7 +52,7 @@ files/               直接覆盖进固件的文件（nlbwmon 协议表、vnstat
 ## 几点说明
 
 - 每天构建会先清理旧 Release，**固件 Release 保留最近 3 天**（按发布时间算，另至少保留最新 2 个兜底），工作流运行记录保留 3 天；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
-- **内核随上游更新**：不再在构建前改写 `target/linux/generic/kernel-6.12` 的版本号和 tarball SHA256，也不再覆盖内核补丁（原 `patches/` 里的 b53 补丁和 6.12.123 专用删除 stmmac 302 补丁的逻辑都已移除）。两台设备直接按 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 分支当前内核编译（当前 Linux 6.12.122），上游升级内核后本仓库无需改动。
+- **内核锁定 Linux 6.12.123**：上游 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 还在 6.12.121，`Scripts/Settings.sh` 在构建前改写 `target/linux/generic/kernel-6.12` 为 `LINUX_VERSION-6.12 = .123` 并写入 `LINUX_KERNEL_HASH-6.12.123 = 392e4f76...d37d5`（kernel.org `linux-6.12.123.tar.xz` 的 SHA256），两台设备都会按新版内核编译；上游哪天自己升到 6.123 或更高时脚本只告警/跳过，需同步调整 `KERNEL_VER` / `KERNEL_HASH`。
 - 打包时保留 sysupgrade / factory / initramfs 三类镜像，统一命名 `qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>`：
   - R7800：`qualcommax-ipq806x-R7800-squashfs-sysupgrade-owrt-26.12.17-14.55.00.bin`、`...-squashfs-factory-owrt-...img`、`...-initramfs-uImage-owrt-...`（无后缀）；
   - ACRH17：`qualcommax-ipq40xx-Acrh17-squashfs-sysupgrade-owrt-...bin`、`...-initramfs-uImage-owrt-...itb`（无 factory）；

@@ -2,15 +2,57 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-#内核版本：直接使用上游 immortalwrt/immortalwrt（openwrt-25.12）自带的
-#target/linux/generic/kernel-6.12，随上游更新，不再在构建前改写版本号和
-#tarball SHA256，也不再覆盖内核补丁（patches/ overlay 已移除）。
-#当前上游为 Linux 6.12.122；上游升到更高版本时本仓库无需改动。
+#内核版本：统一锁定到 6.12.123
+# ---------------------------------------------------------------------------
+#上游 immortalwrt/immortalwrt 的 openwrt-25.12 分支当前 target/linux/generic/kernel-6.12
+#还停留在 6.12.121。这里在下载/编译前直接改写版本和 tarball SHA256，
+#让两台设备都按 kernel.org 的 linux-6.12.123.tar.xz 编译。
+#hash 是 linux-6.12.123.tar.xz 的 SHA256（用于 OpenWrt 下载校验）。
+KERNEL_VER="6.12.123"
+KERNEL_HASH="392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5"
 KERNEL_MK="./target/linux/generic/kernel-6.12"
 if [ -f "$KERNEL_MK" ]; then
+	CUR_KVER=$(grep -oP '^LINUX_VERSION-6\.12\s*=\s*\K\S+' "$KERNEL_MK" | head -n 1)
+	if [ -n "$CUR_KVER" ]; then
+		if [ "6.12$CUR_KVER" != "$KERNEL_VER" ]; then
+			sed -i -E "s/^LINUX_VERSION-6\.12\s*=.*/LINUX_VERSION-6.12 = .${KERNEL_VER##*.}/" "$KERNEL_MK"
+			sed -i -E '/^LINUX_KERNEL_HASH-6\.12(\.[0-9]+)?\s*=/d' "$KERNEL_MK"
+			echo "LINUX_KERNEL_HASH-$KERNEL_VER = $KERNEL_HASH" >> "$KERNEL_MK"
+			echo "kernel: 6.12$CUR_KVER -> $KERNEL_VER (hash pinned)"
+		else
+			echo "kernel: $KERNEL_VER already configured upstream"
+		fi
+	else
+		echo "!! kernel: LINUX_VERSION-6.12 not found in $KERNEL_MK"
+	fi
 	grep -E '^LINUX_VERSION-6\.12|^LINUX_KERNEL_HASH-6\.12' "$KERNEL_MK" || true
 else
 	echo "!! kernel: $KERNEL_MK not found; kernel version left unchanged"
+fi
+
+#内核补丁覆盖：把仓库 patches/ 下的文件按相对路径覆盖进构建树
+# ---------------------------------------------------------------------------
+#6.12.123 合入了 6.12.122 的 b53 改动（b53_arl_read 改用 addr），上游
+#openwrt-25.12 已有对应修补，而 immortalwrt 还停在 6.12.121 的旧 hunk，
+#直接升内核会让 611-04-v6.17-net-dsa-b53-add-support-for-FDB-operations-
+#on-5325-5365.patch 的 Hunk #2 冲突。这里用 openwrt/openwrt openwrt-25.12
+#同款补丁覆盖它（已对 6.12.123 源码干跑验证可干净应用）。
+if [ -d "$GITHUB_WORKSPACE/patches" ] && [ -n "$(find "$GITHUB_WORKSPACE/patches" -type f -print -quit)" ]; then
+	echo "patches/ overlay: $(find "$GITHUB_WORKSPACE/patches" -type f | wc -l) file(s)"
+	cp -a "$GITHUB_WORKSPACE/patches/." ./
+else
+	echo "patches/ overlay: none"
+fi
+
+#6.12.123 已内置 ipq806x 的 stmmac dwmac1000 校验和修复（上游提交 2dd48c4615），
+#旧的 target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-
+#from-dropping-che.patch 会与内置代码冲突（Hunk #1 FAILED），升到 6.12.123 时移除。
+if [ "$KERNEL_VER" = "6.12.123" ]; then
+	OBSOLETE_STMMAC_PATCH="./target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-from-dropping-che.patch"
+	if [ -f "$OBSOLETE_STMMAC_PATCH" ]; then
+		rm -f "$OBSOLETE_STMMAC_PATCH"
+		echo "kernel: removed obsolete ipq806x stmmac 302 patch (already in 6.12.123)"
+	fi
 fi
 
 #移除 luci-app-attendedsysupgrade（自编固件不走官方在线升级）
