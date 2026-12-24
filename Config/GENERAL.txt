@@ -30,6 +30,12 @@ CONFIG_PACKAGE_luci-app-ddnsto=y
 CONFIG_PACKAGE_luci-app-samba4=y
 CONFIG_PACKAGE_luci-app-upnp=y
 CONFIG_PACKAGE_luci-app-usb-printer=y
+#master(6.18) 的 kmod-usb-printer 依赖 hardware-support 里的 printer-support 门控
+#（usb.mk 里写的是 DEPENDS:=printer-support，不带 + 不会自动选中）；不显式启用
+#会把 kmod-usb-printer 连同 luci-app-usb-printer 一起被 defconfig 丢掉
+CONFIG_PACKAGE_printer-support=y
+CONFIG_PACKAGE_p910nd=y
+CONFIG_PACKAGE_kmod-usb-printer=y
 CONFIG_PACKAGE_luci-app-vsftpd=y
 CONFIG_PACKAGE_luci-app-wifihistory=y
 CONFIG_PACKAGE_luci-app-wifischedule=y
