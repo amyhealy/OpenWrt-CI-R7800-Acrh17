@@ -536,12 +536,14 @@ else
 	echo "::warning::nlbwmon: display.js not found under feeds/luci; static-lease filter skipped"
 fi
 
-# 服务菜单排序：HomeProxy → 宽带监控(nlbwmon) → 网络唤醒(wol) → UPnP IGD & PCP → DDNSTO 远程控制
+# 服务菜单排序：HomeProxy → 宽带监控(nlbwmon) → 流量监控器(vnstat2) → 网络唤醒(wol)
+#               → UPnP IGD & PCP → DDNSTO 远程控制 → WIFI客户端历史记录(wifihistory)
 # ---------------------------------------------------------------------------
 # LuCI 侧边栏顺序由各包 menu.d/*.json 的 order 决定（ddnsto 还是旧式 Lua
-# controller，order 写在 entry() 的最后一个参数）。这里统一改成 10..14，
-# 让这五个服务项在「服务」菜单里按指定顺序连续排在前面。
-echo "menu order: patching Services entries (homeproxy 10, nlbwmon 11, wol 12, upnp 13, ddnsto 14)"
+# controller，order 写在 entry() 的最后一个参数）。vnstat2 和 wifihistory
+# 原本挂在「状态(admin/status)」菜单下，这里把它们的 menu key 整体搬到
+# admin/services 下，再把七个服务入口的 order 固定为 10..16。
+echo "menu order: patching Services entries (homeproxy 10, nlbwmon 11, vnstat2 12, wol 13, upnp 14, ddnsto 15, wifihistory 16)"
 if python3 - <<'PYEOF'
 import json
 import os
@@ -567,11 +569,21 @@ json_targets = [
     ('admin/services/nlbw', 11, [
         './feeds/luci/applications/luci-app-nlbwmon/root/usr/share/luci/menu.d/luci-app-nlbwmon.json',
     ]),
-    ('admin/services/wol', 12, [
+    ('admin/services/wol', 13, [
         './feeds/luci/applications/luci-app-wol/root/usr/share/luci/menu.d/luci-app-wol.json',
     ]),
-    ('admin/services/upnp', 13, [
+    ('admin/services/upnp', 14, [
         './feeds/luci/applications/luci-app-upnp/root/usr/share/luci/menu.d/luci-app-upnp.json',
+    ]),
+]
+
+# 从「状态」菜单搬到「服务」菜单的入口（连同子菜单 key 一起迁移）
+menu_moves = [
+    ('admin/status/vnstat2', 'admin/services/vnstat2', 12, [
+        './feeds/luci/applications/luci-app-vnstat2/root/usr/share/luci/menu.d/luci-app-vnstat2.json',
+    ]),
+    ('admin/status/wifihistory', 'admin/services/wifihistory', 16, [
+        './feeds/luci/applications/luci-app-wifihistory/root/usr/share/luci/menu.d/luci-app-wifihistory.json',
     ]),
 ]
 
@@ -591,6 +603,36 @@ for key, order, paths in json_targets:
         save_json(path, data)
         changed.append("%s=%d (%s)" % (key, order, path))
 
+for old_key, new_key, order, paths in menu_moves:
+    path = next((p for p in paths if os.path.isfile(p)), None)
+    if not path:
+        errors.append("menu json missing for %s: tried %s" % (old_key, paths))
+        continue
+    data = load_json(path)
+    if old_key in data and new_key not in data:
+        moved = []
+        for k, v in data.items():
+            if k == old_key:
+                k = new_key
+                if isinstance(v, dict):
+                    v['order'] = order
+            elif k.startswith(old_key + '/'):
+                k = new_key + k[len(old_key):]
+            moved.append((k, v))
+        save_json(path, dict(moved))
+        changed.append("%s -> %s (order %d, %s)" % (old_key, new_key, order, path))
+    elif new_key in data:
+        entry = data.get(new_key)
+        if not isinstance(entry, dict):
+            errors.append("menu key %s is not an object in %s" % (new_key, path))
+            continue
+        if entry.get('order') != order:
+            entry['order'] = order
+            save_json(path, data)
+            changed.append("%s=%d (%s)" % (new_key, order, path))
+    else:
+        errors.append("menu key %s not found in %s" % (old_key, path))
+
 # ddnsto 使用 Lua controller 注册菜单项，order 是 entry() 最后一个参数
 ddnsto = next((p for p in [
     './package/ddnsto/luci-app-ddnsto/luasrc/controller/ddnsto.lua',
@@ -602,13 +644,13 @@ else:
     with open(ddnsto, encoding='utf-8') as fh:
         src = fh.read()
     pat = re.compile(r'(entry\(\s*\{\s*"admin"\s*,\s*"services"\s*,\s*"ddnsto"\s*\}\s*,\s*firstchild\(\)\s*,\s*_\([^)]*\)\s*,\s*)\d+(\s*\))')
-    new_src, n = pat.subn(r'\g<1>14\2', src)
+    new_src, n = pat.subn(r'\g<1>15\2', src)
     if n != 1:
         errors.append("ddnsto entry order anchor matched %d times in %s" % (n, ddnsto))
     elif new_src != src:
         with open(ddnsto, 'w', encoding='utf-8', newline='') as fh:
             fh.write(new_src)
-        changed.append("admin/services/ddnsto=14 (%s)" % ddnsto)
+        changed.append("admin/services/ddnsto=15 (%s)" % ddnsto)
 
 if errors:
     for e in errors:
@@ -618,7 +660,7 @@ if errors:
 print("menu order: " + ("updated " + ", ".join(changed) if changed else "already up to date"))
 PYEOF
 then
-	echo "menu order: Services entries sorted (HomeProxy / Bandwidth Monitor / Wake on LAN / UPnP IGD & PCP / DDNSTO)"
+	echo "menu order: Services entries sorted (HomeProxy / Bandwidth Monitor / Traffic Monitor / Wake on LAN / UPnP IGD & PCP / DDNSTO / Station History)"
 else
 	echo "::warning::menu order: patch failed; service entries keep upstream order"
 fi
