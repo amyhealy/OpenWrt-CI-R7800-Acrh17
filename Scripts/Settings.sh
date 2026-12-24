@@ -2,57 +2,15 @@
 # SPDX-License-Identifier: MIT
 # Copyright (C) 2026 VIKINGYFY
 
-#内核版本：统一锁定到 6.12.123
-# ---------------------------------------------------------------------------
-#上游 immortalwrt/immortalwrt 的 openwrt-25.12 分支当前 target/linux/generic/kernel-6.12
-#还停留在 6.12.121。这里在下载/编译前直接改写版本和 tarball SHA256，
-#让两台设备都按 kernel.org 的 linux-6.12.123.tar.xz 编译。
-#hash 是 linux-6.12.123.tar.xz 的 SHA256（用于 OpenWrt 下载校验）。
-KERNEL_VER="6.12.123"
-KERNEL_HASH="392e4f76ff9c70efabf4dc6d35ed340934b8b8c58e1c02fe8e19c53d842d37d5"
-KERNEL_MK="./target/linux/generic/kernel-6.12"
+#内核版本：使用上游 immortalwrt/immortalwrt 的 master 分支，当前为 Linux 6.18
+#（target/linux/generic/kernel-6.18，ipq806x / ipq40xx 的 KERNEL_PATCHVER 均为 6.18）。
+#这里不再改写版本号/tarball SHA256，也不再覆盖内核补丁（原 patches/ overlay 已移除），
+#内核随上游 master 更新。
+KERNEL_MK="./target/linux/generic/kernel-6.18"
 if [ -f "$KERNEL_MK" ]; then
-	CUR_KVER=$(grep -oP '^LINUX_VERSION-6\.12\s*=\s*\K\S+' "$KERNEL_MK" | head -n 1)
-	if [ -n "$CUR_KVER" ]; then
-		if [ "6.12$CUR_KVER" != "$KERNEL_VER" ]; then
-			sed -i -E "s/^LINUX_VERSION-6\.12\s*=.*/LINUX_VERSION-6.12 = .${KERNEL_VER##*.}/" "$KERNEL_MK"
-			sed -i -E '/^LINUX_KERNEL_HASH-6\.12(\.[0-9]+)?\s*=/d' "$KERNEL_MK"
-			echo "LINUX_KERNEL_HASH-$KERNEL_VER = $KERNEL_HASH" >> "$KERNEL_MK"
-			echo "kernel: 6.12$CUR_KVER -> $KERNEL_VER (hash pinned)"
-		else
-			echo "kernel: $KERNEL_VER already configured upstream"
-		fi
-	else
-		echo "!! kernel: LINUX_VERSION-6.12 not found in $KERNEL_MK"
-	fi
-	grep -E '^LINUX_VERSION-6\.12|^LINUX_KERNEL_HASH-6\.12' "$KERNEL_MK" || true
+	grep -E '^LINUX_VERSION-6\.18|^LINUX_KERNEL_HASH-6\.18' "$KERNEL_MK" || true
 else
-	echo "!! kernel: $KERNEL_MK not found; kernel version left unchanged"
-fi
-
-#内核补丁覆盖：把仓库 patches/ 下的文件按相对路径覆盖进构建树
-# ---------------------------------------------------------------------------
-#6.12.123 合入了 6.12.122 的 b53 改动（b53_arl_read 改用 addr），上游
-#openwrt-25.12 已有对应修补，而 immortalwrt 还停在 6.12.121 的旧 hunk，
-#直接升内核会让 611-04-v6.17-net-dsa-b53-add-support-for-FDB-operations-
-#on-5325-5365.patch 的 Hunk #2 冲突。这里用 openwrt/openwrt openwrt-25.12
-#同款补丁覆盖它（已对 6.12.123 源码干跑验证可干净应用）。
-if [ -d "$GITHUB_WORKSPACE/patches" ] && [ -n "$(find "$GITHUB_WORKSPACE/patches" -type f -print -quit)" ]; then
-	echo "patches/ overlay: $(find "$GITHUB_WORKSPACE/patches" -type f | wc -l) file(s)"
-	cp -a "$GITHUB_WORKSPACE/patches/." ./
-else
-	echo "patches/ overlay: none"
-fi
-
-#6.12.123 已内置 ipq806x 的 stmmac dwmac1000 校验和修复（上游提交 2dd48c4615），
-#旧的 target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-
-#from-dropping-che.patch 会与内置代码冲突（Hunk #1 FAILED），升到 6.12.123 时移除。
-if [ "$KERNEL_VER" = "6.12.123" ]; then
-	OBSOLETE_STMMAC_PATCH="./target/linux/ipq806x/patches-6.12/302-net-stmmac-dwmac1000-stop-hardware-from-dropping-che.patch"
-	if [ -f "$OBSOLETE_STMMAC_PATCH" ]; then
-		rm -f "$OBSOLETE_STMMAC_PATCH"
-		echo "kernel: removed obsolete ipq806x stmmac 302 patch (already in 6.12.123)"
-	fi
+	echo "!! kernel: $KERNEL_MK not found; check WRT_BRANCH is master (6.18)"
 fi
 
 #移除 luci-app-attendedsysupgrade（自编固件不走官方在线升级）
@@ -376,24 +334,24 @@ function parseStaticLeases(text) {
 
 const hostInfo = {};
 """),
-# 2) load()：先读静态租约，再取统计数据
+# 2) load()：先读静态租约，再取统计数据（master 把 loadOUI 提到了 Promise.all 之前）
 ("""\tload() {
+\t\tthis.loadOUI();
 \t\treturn Promise.all([
 \t\t\tthis.loadHosts(),
 \t\t\tthis.loadPeriods(),
-\t\t\tthis.loadData(),
-\t\t\tthis.loadOUI()
+\t\t\tthis.loadData()
 \t\t]);
 \t},
 """,
  """\tload() {
 \t\t/* 先把静态租约读进来，后面所有统计口径都以它为准 */
 \t\treturn this.loadStaticLeases().then(L.bind(function() {
+\t\t\tthis.loadOUI();
 \t\t\treturn Promise.all([
 \t\t\t\tthis.loadHosts(),
 \t\t\t\tthis.loadPeriods(),
-\t\t\t\tthis.loadData(),
-\t\t\t\tthis.loadOUI()
+\t\t\t\tthis.loadData()
 \t\t\t]);
 \t\t}, this));
 \t},
@@ -514,54 +472,11 @@ const hostInfo = {};
  """\t\t\t\t\t'href':         '#' + ref,
 \t\t\t\t\t'data-col':     'layer7',
 """),
-# 8) 饼图配色：换成 Okabe-Ito 7 色（橙/天蓝/青绿/黄/蓝/朱红/粉，色盲友好），
-#    按扇区顺序循环使用；替代原来 HSL 从 0° 到 120° 均匀铺开的彩虹配色。
-#    同时准备对应的浅色，供 tooltip 悬停行底色用（原来用 hsl(hue,100%,80%)）。
-("""const chartRegistry = {};
-let trafficPeriods = [];
-""",
- """const chartRegistry = {};
-/* 饼图配色：Okabe-Ito 色盲友好 7 色循环 */
-const NLBW_PIE_PALETTE = ['#e69f00', '#56b4e9', '#009e73', '#f0e442', '#0072b2', '#d55e00', '#cc79a7'];
-/* tooltip 悬停行底色：对应主色 22% 混白的浅色，替代原 hsl(hue,100%,80%) */
-const NLBW_PIE_HILITE = ['#faeac7', '#daeefa', '#c7eae0', '#fcf9d5', '#c7e0ee', '#f6dcc7', '#f4e2ec'];
-let trafficPeriods = [];
-"""),
-# 9) pie()：自动配色改用固定调色板（label[2] 原来存 hue，现在存悬停底色）
-("""\t\tfor (let i = 0; i < data.length; i++) {
-\t\t\tif (!data[i].color) {
-\t\t\t\tconst hue = 120 / (data.length-1) * i;
-\t\t\t\tdata[i].color = 'hsl(%u, 80%%, 50%%)'.format(hue);
-\t\t\t\tdata[i].label.push(hue);
-\t\t\t}
-\t\t}
-""",
- """\t\tfor (let i = 0; i < data.length; i++) {
-\t\t\tif (!data[i].color) {
-\t\t\t\tdata[i].color = NLBW_PIE_PALETTE[i % NLBW_PIE_PALETTE.length];
-\t\t\t\tdata[i].label.push(NLBW_PIE_HILITE[i % NLBW_PIE_HILITE.length]);
-\t\t\t}
-\t\t}
-"""),
-# 10) tooltip 悬停行高亮：直接用 label[2] 里存的浅色，不再拼 hsl()
-("""\t\t\tconst row = findParent(tooltip.text[1], '.tr');
-\t\t\tconst hue = tooltip.text[2];
-
-\t\t\tif (row && !isNaN(hue)) {
-\t\t\t\trow.style.backgroundColor = 'hsl(%u, 100%%, 80%%)'.format(hue);
-\t\t\t\ttooltipEl.row = row;
-\t\t\t}
-""",
- """\t\t\tconst row = findParent(tooltip.text[1], '.tr');
-\t\t\tconst hilite = tooltip.text[2];
-
-\t\t\tif (row && hilite) {
-\t\t\t\trow.style.backgroundColor = hilite;
-\t\t\t\ttooltipEl.row = row;
-\t\t\t}
-"""),
-# 11) IPv6 页面里写死的 hsl 颜色也映射到同一套调色板：
-#     IPv4/纯 IPv4 → 青绿 #009e73，IPv6/纯 IPv6 → 天蓝 #56b4e9，双栈 → 黄 #f0e442
+# 8) 饼图配色 / tooltip 底色：master 上游已自带 Okabe-Ito 7 色调色板
+#    （chartColors + chartRowAlpha，并避免相邻扇区同色）与 tooltip 直接取
+#    label[2] 作底色，这里不再重复打补丁。
+# 9) IPv6 页面里写死的 hsl 颜色映射到同一套调色板：
+#    IPv4/纯 IPv4 → 青绿 #009e73，IPv6/纯 IPv6 → 天蓝 #56b4e9，双栈 → 黄 #f0e442
 ("""\t\t\t\tlabel: ["IPv4: %1024.2mB"],
 \t\t\t\tcolor: 'hsl(140, 100%, 50%)'
 """,

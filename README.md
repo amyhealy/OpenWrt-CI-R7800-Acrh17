@@ -2,7 +2,7 @@
 
 基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
 
-源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `openwrt-25.12`（内核锁定 Linux 6.12.123）。
+源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `master`（内核 Linux 6.18，随上游更新）。
 
 参考 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker) 的项目结构改写，把编译目标换成了 ipq806x / ipq40xx 这两台设备。
 
@@ -40,7 +40,7 @@ files/               直接覆盖进固件的文件（nlbwmon 协议表、vnstat
 - **改主机名**：改矩阵里每台设备的 `HOST` 字段——R7800 是 `r7800`，ACRH17 是 `Acrh17`。
 - **无线**：用源码默认配置，不做任何注入（2.4G/5G 分别是 `ImmortalWrt` / `ImmortalWrt-5G`，默认未设密码即开放网络），首启后自己设。
 - **加减插件**：改 `Config/GENERAL.txt`；只想临时试一个包，手动运行时在 `PACKAGE` 输入框里写 `CONFIG_PACKAGE_luci-app-xxx=y`（多行用换行分隔）。
-- **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`。默认 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 分支（内核 6.12，官方稳定分支）。`WRT-TEST` 里可以直接试 `VIKINGYFY/immortalwrt` + `owrt`。
+- **换源码**：改 `OpenWrt-CI.yml` 的 `matrix.SOURCE` / `matrix.BRANCH`。默认 `immortalwrt/immortalwrt` 的 `master` 分支（内核 6.18，更新较快）；需要稳定分支可改回 `openwrt-25.12`（内核 6.12）。`WRT-TEST` 里可以直接试 `VIKINGYFY/immortalwrt` + `owrt`。
 - **换主题**：改 `WRT_THEME`，`Scripts/Settings.sh` 会把 feeds collections 里的默认主题改成它。当前 `argon` 直接使用源码 feeds 里的 `luci-theme-argon`，不锁定版本、随源码更新。
 
 ## 刷机提示
@@ -52,13 +52,13 @@ files/               直接覆盖进固件的文件（nlbwmon 协议表、vnstat
 ## 几点说明
 
 - 每天构建会先清理旧 Release，**固件 Release 保留最近 3 天**（按发布时间算，另至少保留最新 2 个兜底），工作流运行记录保留 3 天；缓存每周清一次，构建后自动滚动删除旧代缓存（GitHub 缓存配额 10G）。
-- **内核锁定 Linux 6.12.123**：上游 `immortalwrt/immortalwrt` 的 `openwrt-25.12` 还在 6.12.121，`Scripts/Settings.sh` 在构建前改写 `target/linux/generic/kernel-6.12` 为 `LINUX_VERSION-6.12 = .123` 并写入 `LINUX_KERNEL_HASH-6.12.123 = 392e4f76...d37d5`（kernel.org `linux-6.12.123.tar.xz` 的 SHA256），两台设备都会按新版内核编译；上游哪天自己升到 6.123 或更高时脚本只告警/跳过，需同步调整 `KERNEL_VER` / `KERNEL_HASH`。
+- **内核 6.18 随上游更新**：两台设备的构建源码分支为 `immortalwrt/immortalwrt` `master`，其 target 内核为 Linux 6.18（`target/linux/generic/kernel-6.18`，ipq806x / ipq40xx 的 `KERNEL_PATCHVER:=6.18`；当前上游为 6.18.68）。不再锁定版本号/tarball SHA256，也不再覆盖内核补丁（原 `patches/` 下的 6.12 b53 补丁和 6.12.123 专用的 stmmac 302 删除逻辑已移除）；`Scripts/Settings.sh` 只打印当前上游内核版本，上游升级后无需改动。
 - 打包时保留 sysupgrade / factory / initramfs 三类镜像，统一命名 `qualcommax-<target>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>`：
   - R7800：`qualcommax-ipq806x-R7800-squashfs-sysupgrade-owrt-26.12.17-14.55.00.bin`、`...-squashfs-factory-owrt-...img`、`...-initramfs-uImage-owrt-...`（无后缀）；
   - ACRH17：`qualcommax-ipq40xx-Acrh17-squashfs-sysupgrade-owrt-...bin`、`...-initramfs-uImage-owrt-...itb`（无 factory）；
   - 同目录的配置、包清单、插件包、Release 标签同步使用 `qualcommax-ipq806x-R7800-owrt-*` / `qualcommax-ipq40xx-Acrh17-owrt-*` 前缀（日期时间取自编译开始时刻）。
 - 默认没有开启 flow offloading。硬件/软件加速会让 `nlbwmon`、`vnstat` 的逐 IP 实时速率失真，需要准确统计就先别开。
-- **主题 argon 直接跟随源码更新**：不再克隆锁定 `v2.4.8` + `luci-app-argon-config v2.5.0-beta.1`，改用 ImmortalWrt 源码 feeds（`immortalwrt/luci` `openwrt-25.12`）自带的 `luci-theme-argon`（当前 **3.1.4**，已内置 `luci-app-argon-config` 设置页与 `/etc/config/argon`，`PKG_PROVIDES:=luci-app-argon-config`）。`Config/GENERAL.txt` 只保留 `CONFIG_PACKAGE_luci-theme-argon=y`；`Scripts/Handles.sh` 的配色补丁改为指向 `package/feeds/luci/luci-theme-argon/root/etc/config/argon`（把主色改为 `#31a1a1`、透明度 0.5、壁纸 bing、模式 normal）。上游升级主题后如果配置键名变化，补丁会自动跳过匹配不到的项。
+- **主题 argon 直接跟随源码更新**：不再克隆锁定 `v2.4.8` + `luci-app-argon-config v2.5.0-beta.1`，改用 ImmortalWrt 源码 feeds（`immortalwrt/luci` `master`）自带的 `luci-theme-argon`（当前 **3.2.0**，已内置 `luci-app-argon-config` 设置页与 `/etc/config/argon`，`PKG_PROVIDES:=luci-app-argon-config`）。`Config/GENERAL.txt` 只保留 `CONFIG_PACKAGE_luci-theme-argon=y`；`Scripts/Handles.sh` 的配色补丁改为指向 `package/feeds/luci/luci-theme-argon/root/etc/config/argon`（把主色改为 `#31a1a1`、透明度 0.5、壁纸 bing、模式 normal）。上游升级主题后如果配置键名变化，补丁会自动跳过匹配不到的项。
 - **内置 coremark 跑分**：`Config/GENERAL.txt` 里加了 `CONFIG_PACKAGE_coremark=y`（feeds/packages `utils/coremark`，默认 `-O3` + 多线程 16 线程，跟随包默认配置）。装上后 `/bin/coremark` 可手动跑；包自带的 uci-defaults 和 postinst 会往 `/etc/crontabs/root` 写一条 `0 4 * * * /etc/coremark.sh`，每天 04:00 把结果写到 `/etc/bench.log`（`CoreMark 1.0` 分数），首次启动也会跑一次。不想让它定时跑就删掉 root 的 crontab 里那条。
 - **homeproxy 用的是 [VIKINGYFY/packages](https://github.com/VIKINGYFY/packages) 的 AI Edition 版**（`luci-app-homeproxy 20261207` + `sing-box 1.15.0-beta.1`），不是 feeds 里那份。原因：feeds 的前端只配 `sing-box 1.12.x`，而这份按 1.15 的接口写（`LUCI_EXTRA_DEPENDS` 要求 `sing-box >= 1.15.0_alpha16-r2`，转发走 `kmod-nft-queue` + 内核侧 native tools，还自带 `120-add-homeproxy-native-tools.patch`）。`Scripts/Packages.sh` 会把 `feeds/luci/applications/luci-app-homeproxy` 与 `feeds/packages/net/sing-box` 一起删掉再拷进来，**前端与内核必须成对**，CI 在 defconfig 后断言两者都是 `=y`。另外这份 Makefile 里写了 `+flock`，但 25.12 的 feeds 没有名为 `flock` 的包（脚本里的 `flock -n 9` 由 busybox 的 FLOCK applet 提供，默认开启），构建时按需摘掉这条依赖，否则镜像装配阶段会报 `cannot install package luci-app-homeproxy`。Dashboard 资源约 8 MiB，已计入 ACRH17 放开后的 124 MiB 上限。
 - **ACRH17 的镜像上限已被放开**：`ipq40xx/image/generic.mk` 里 `IMAGE_SIZE := 20439364`（19.49 MiB）是 ASUS 原厂 Web 升级页的上限，不是闪存容量；该机 DTS 的 ubi 分区是 124 MiB，sysupgrade 写的就是这个卷。`Scripts/Settings.sh` 构建时改成 `130023424`，否则 samba4 / homeproxy 这套插件根本装不下（check-size 会直接删镜像）。代价：镜像不能再从 ASUS 原厂 Web 页面刷，必须走 initramfs → sysupgrade。

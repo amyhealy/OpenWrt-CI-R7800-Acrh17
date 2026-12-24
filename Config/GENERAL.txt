@@ -10,7 +10,7 @@ CONFIG_PACKAGE_luci-app-firewall=y
 CONFIG_PACKAGE_luci-app-package-manager=y
 
 #主题 argon
-#直接使用源码 feeds 里的 luci-theme-argon，随源码更新（当前 3.1.4，已内置
+#直接使用源码 feeds 里的 luci-theme-argon，随源码更新（当前 3.2.0，已内置
 #luci-app-argon-config 设置页与 /etc/config/argon，不再单独锁版本）
 CONFIG_PACKAGE_luci-theme-argon=y
 

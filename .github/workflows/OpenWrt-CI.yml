@@ -39,11 +39,11 @@ jobs:
           - CONFIG: IPQ806X-R7800
             HOST: r7800
             SOURCE: immortalwrt/immortalwrt
-            BRANCH: openwrt-25.12
+            BRANCH: master
           - CONFIG: IPQ40XX-ACRH17
             HOST: Acrh17
             SOURCE: immortalwrt/immortalwrt
-            BRANCH: openwrt-25.12
+            BRANCH: master
 
     #调用公用编译核心 WRT-CORE.yml
     uses: ./.github/workflows/WRT-CORE.yml

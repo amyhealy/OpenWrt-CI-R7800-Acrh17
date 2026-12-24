@@ -24,7 +24,7 @@ on:
           - immortalwrt/immortalwrt
           - VIKINGYFY/immortalwrt
       BRANCH:
-        default: 'openwrt-25.12'
+        default: 'master'
         required: true
         type: string
       PACKAGE:
