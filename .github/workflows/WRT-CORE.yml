@@ -366,14 +366,11 @@ jobs:
           body: |
             设备平台：${{env.WRT_TARGET}}/${{env.WRT_SUBTARGET}}
             固件配置：${{env.WRT_CONFIG}}
-
             源码：${{env.WRT_REPO}}
             分支：${{env.WRT_BRANCH}}
-
             登录地址：${{env.WRT_IP}}
             登录密码：${{env.WRT_PW}}
             主机名：${{env.WRT_NAME}}
-
             内核版本：${{env.WRT_KVER}}
             插件列表：${{env.WRT_LIST}}
 
