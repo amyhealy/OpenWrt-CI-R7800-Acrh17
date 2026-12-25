@@ -513,6 +513,122 @@ const hostInfo = {};
  """\t\t\t\tlabel: [_('%d dual-stack hosts')],
 \t\t\t\tcolor: '#f0e442'
 """),
+# 10) 主机详情弹窗明细表分页：默认每页 10 条（可切 10/20/40 条/页），
+#     一台设备的 IPv4 + 多个 IPv6 地址不再把弹窗撑到屏幕外。
+#     饼图、主机名、厂商仍按全部明细统计，不受分页影响。
+("""\t\t\tE('table', { 'class': 'table' }, [
+\t\t\t\tE('tr', { 'class': 'tr table-titles' }, [
+\t\t\t\t\tE('th', { 'class': 'th' }, label || col),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Conn.')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Down. (Bytes)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Down. (Pkts.)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Up. (Bytes)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Up. (Pkts.)')),
+\t\t\t\t])
+\t\t\t])
+\t\t]);
+""",
+ """\t\t\tE('table', { 'class': 'table', 'id': 'nlbw-detail-table' }, [
+\t\t\t\tE('tr', { 'class': 'tr table-titles' }, [
+\t\t\t\t\tE('th', { 'class': 'th' }, label || col),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Conn.')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Down. (Bytes)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Down. (Pkts.)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Up. (Bytes)')),
+\t\t\t\t\tE('th', { 'class': 'th' }, _('Up. (Pkts.)')),
+\t\t\t\t])
+\t\t\t]),
+\t\t\tE('div', { 'class': 'nlbw-detail-pager', 'id': 'nlbw-detail-pager' })
+\t\t]);
+"""),
+("""\t\tcbi_update_table(tooltip.lastElementChild, rows);
+""",
+ """\t\t/* 明细表分页：默认 10 条/页，避免设备留一堆 IPv6 临时地址时弹窗超屏 */
+\t\tconst detailTable = tooltip.querySelector('#nlbw-detail-table');
+\t\tconst detailPager = tooltip.querySelector('#nlbw-detail-pager');
+\t\tlet detailPageSize = 10;
+\t\tlet detailPage = 0;
+
+\t\tconst renderDetailPage = function() {
+\t\t\tconst pages = Math.max(1, Math.ceil(rows.length / detailPageSize));
+
+\t\t\tif (detailPage >= pages)
+\t\t\t\tdetailPage = pages - 1;
+
+\t\t\tif (detailPage < 0)
+\t\t\t\tdetailPage = 0;
+
+\t\t\tcbi_update_table(detailTable, rows.slice(detailPage * detailPageSize, (detailPage + 1) * detailPageSize));
+
+\t\t\tif (!detailPager)
+\t\t\t\treturn;
+
+\t\t\tdetailPager.innerHTML = '';
+\t\t\tdetailPager.style.cssText = 'display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;padding:10px 4px 2px;';
+
+\t\t\tconst baseStyle = 'min-width:34px;height:34px;padding:0 9px;border:1px solid var(--oc-border,var(--border-color-medium,#d9d9d9));border-radius:6px;background:var(--oc-surface,var(--background-color-high,#fff));color:var(--oc-text,var(--default,#525f7f));font-size:14px;line-height:1;cursor:pointer;';
+\t\t\tconst activeStyle = 'border-color:var(--primary,#1890ff);color:var(--primary,#1890ff);font-weight:600;';
+
+\t\t\tconst makeBtn = function(text, target, disabled, active) {
+\t\t\t\tconst btn = E('button', {
+\t\t\t\t\t'type': 'button',
+\t\t\t\t\t'style': baseStyle + (active ? activeStyle : '') + (disabled ? 'opacity:.45;cursor:default;' : ''),
+\t\t\t\t\t'disabled': disabled ? '' : null
+\t\t\t\t}, text);
+
+\t\t\t\tif (!disabled && !active)
+\t\t\t\t\tbtn.addEventListener('click', function() {
+\t\t\t\t\t\tdetailPage = target;
+\t\t\t\t\t\trenderDetailPage();
+\t\t\t\t\t});
+
+\t\t\t\treturn btn;
+\t\t\t};
+
+\t\t\tif (pages > 1) {
+\t\t\t\tdetailPager.appendChild(makeBtn('‹', detailPage - 1, detailPage === 0, false));
+
+\t\t\t\tlet prev = -1;
+
+\t\t\t\tfor (let n = 0; n < pages; n++) {
+\t\t\t\t\tif (n !== 0 && n !== pages - 1 && Math.abs(n - detailPage) > 1)
+\t\t\t\t\t\tcontinue;
+
+\t\t\t\t\tif (prev !== -1 && n - prev > 1)
+\t\t\t\t\t\tdetailPager.appendChild(E('span', { 'style': 'color:var(--oc-text-muted,#8898aa);padding:0 2px;' }, '…'));
+
+\t\t\t\t\tdetailPager.appendChild(makeBtn(String(n + 1), n, false, n === detailPage));
+\t\t\t\t\tprev = n;
+\t\t\t\t}
+
+\t\t\t\tdetailPager.appendChild(makeBtn('›', detailPage + 1, detailPage >= pages - 1, false));
+\t\t\t}
+
+\t\t\tconst select = E('select', {
+\t\t\t\t'style': 'height:34px;padding:0 8px;border:1px solid var(--oc-border,var(--border-color-medium,#d9d9d9));border-radius:6px;background:var(--oc-surface,var(--background-color-high,#fff));color:var(--oc-text,var(--default,#525f7f));font-size:14px;',
+\t\t\t\t'aria-label': _('Rows per page')
+\t\t\t});
+
+\t\t\tfor (let size of [10, 20, 40]) {
+\t\t\t\tconst opt = E('option', { 'value': String(size) }, '%d 条/页'.format(size));
+
+\t\t\t\tif (size === detailPageSize)
+\t\t\t\t\topt.selected = true;
+
+\t\t\t\tselect.appendChild(opt);
+\t\t\t}
+
+\t\t\tselect.addEventListener('change', function() {
+\t\t\t\tdetailPageSize = parseInt(select.value, 10) || 10;
+\t\t\t\tdetailPage = 0;
+\t\t\t\trenderDetailPage();
+\t\t\t});
+
+\t\t\tdetailPager.appendChild(select);
+\t\t};
+
+\t\trenderDetailPage();
+"""),
 ]
 
 for old, new in pairs:
@@ -525,7 +641,7 @@ for old, new in pairs:
 
 open(p, 'w', encoding='utf-8', newline='').write(src)
 
-print("nlbwmon: static-lease-only accounting, no 'other' rows, multi-MAC IPv6 kept, detail anchored on raw MAC/IP (%s)" % p)
+print("nlbwmon: static-lease-only accounting, no 'other' rows, multi-MAC IPv6 kept, detail anchored on raw MAC/IP, 10-row pager (%s)" % p)
 PYEOF
 	then
 		echo "nlbwmon: static-lease filter applied"
