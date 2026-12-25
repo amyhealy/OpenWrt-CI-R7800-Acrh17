@@ -114,20 +114,27 @@ jobs:
           WRT_CACHE_PREFIX="wrt-$WRT_CACHE_SOURCE-$WRT_CACHE_BRANCH-$WRT_CACHE_TARGET"
           # 配置名尾部即固件标识：IPQ806X-R7800 → R7800，IPQ40XX-ACRH17 → ACRH17
           WRT_FLAVOR=${WRT_CONFIG##*-}
-          # 产物统一命名：Qualcommax-<IPQ806X|IPQ40XX>-<设备>-<镜像类型>-owrt-<日期-时间>
-          # R7800 → Qualcommax-IPQ806X-R7800-...；ACRH17 → Qualcommax-IPQ40XX-Acrh17-...
+          # 产物统一命名：<设备>-<镜像类型>-<年-月-日 时.分.秒>.<后缀>
+          #   R7800  : R7800-squashfs-sysupgrade-2026-12-25 17.31.01.bin
+          #   ACRH17 : Acrh17-squashfs-sysupgrade-2026-12-25 17.30.28.bin
           case "$WRT_FLAVOR" in
             R7800) WRT_DEVICE="R7800" ;;
             ACRH17) WRT_DEVICE="Acrh17" ;;
             *) WRT_DEVICE="$WRT_FLAVOR" ;;
           esac
-          WRT_TARGET_UPPER=$(echo "$WRT_TARGET" | tr 'a-z' 'A-Z')
-          WRT_PREFIX="Qualcommax-$WRT_TARGET_UPPER-$WRT_DEVICE"
+          WRT_PREFIX="$WRT_DEVICE"
+          WRT_DATE=$(TZ=UTC-8 date +"%Y-%m-%d %H.%M.%S")
+          # Release 标题与固件同名：R7800-squashfs-sysupgrade-2026-12-25 17.31.01
+          # git tag 不允许空格和点号，替换为短横线：
+          #   R7800-squashfs-sysupgrade-2026-12-25-17-31-01
+          WRT_TAG_DATE=${WRT_DATE// /-}
+          WRT_TAG_DATE=${WRT_TAG_DATE//./-}
 
           {
             echo "WRT_INFO=${WRT_SOURCE%%/*}"
             echo "WRT_MARK=${GITHUB_REPOSITORY%%/*}"
-            echo "WRT_DATE=$(TZ=UTC-8 date +"%y.%m.%d-%H.%M.%S")"
+            echo "WRT_DATE=$WRT_DATE"
+            echo "WRT_TAG_DATE=$WRT_TAG_DATE"
             echo "WRT_CACHE_PREFIX=$WRT_CACHE_PREFIX"
             echo "WRT_CACHE_TARGET=$WRT_CACHE_TARGET"
             echo "WRT_SUBTARGET=$WRT_SUBTARGET"
@@ -318,7 +325,7 @@ jobs:
         run: |
           cd ./wrt/ && mkdir -p ./upload/
 
-          cp -f ./.config ./upload/"$WRT_PREFIX"-config-owrt-"$WRT_DATE".txt
+          cp -f ./.config ./upload/"$WRT_PREFIX"-config-"$WRT_DATE".txt
 
           if [[ "$WRT_TEST" != 'true' ]]; then
             echo "WRT_KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[\d\.]+' {} \; | sort -u | paste -sd ',')" >> $GITHUB_ENV
@@ -327,14 +334,13 @@ jobs:
             # 元数据文件不随固件上传
             find ./bin/targets/ -iregex ".*\(buildinfo\|json\|sha256sums\|packages\)$" -exec rm -rf {} +
 
-            # 固件统一命名：
-            #   Qualcommax-<IPQ806X|IPQ40XX>-<设备>-<镜像类型>-owrt-<日期-时间>.<后缀>
-            #   R7800  : Qualcommax-IPQ806X-R7800-squashfs-sysupgrade-owrt-<日期-时间>.bin
-            #   ACRH17 : Qualcommax-IPQ40XX-Acrh17-squashfs-sysupgrade-owrt-<日期-时间>.bin
+            # 固件统一命名：<设备>-<镜像类型>-<年-月-日 时.分.秒>.<后缀>
+            #   R7800  : R7800-squashfs-sysupgrade-2026-12-25 17.31.01.bin
+            #   ACRH17 : Acrh17-squashfs-sysupgrade-2026-12-25 17.30.28.bin
             while IFS= read -r FILE; do
               BASE=$(basename "$FILE")
               if [[ "$BASE" == *.manifest ]]; then
-                mv -f "$FILE" "./upload/$WRT_PREFIX-manifest-owrt-$WRT_DATE.manifest"
+                mv -f "$FILE" "./upload/$WRT_PREFIX-manifest-$WRT_DATE.manifest"
                 continue
               fi
               # initramfs 镜像（R7800 的 initramfs-uImage、ACRH17 的 .itb）不再随 Release 发布
@@ -347,9 +353,9 @@ jobs:
               if [[ "$KIND" == "$BASE" ]]; then
                 mv -f "$FILE" "./upload/$BASE"
               elif [[ "$KIND" == *.* ]]; then
-                mv -f "$FILE" "./upload/$WRT_PREFIX-${KIND%.*}-owrt-$WRT_DATE.${KIND##*.}"
+                mv -f "$FILE" "./upload/$WRT_PREFIX-${KIND%.*}-$WRT_DATE.${KIND##*.}"
               else
-                mv -f "$FILE" "./upload/$WRT_PREFIX-$KIND-owrt-$WRT_DATE"
+                mv -f "$FILE" "./upload/$WRT_PREFIX-$KIND-$WRT_DATE"
               fi
             done < <(find ./bin/targets/ -type f)
 
@@ -360,7 +366,8 @@ jobs:
       - name: Release Firmware
         uses: softprops/action-gh-release@master
         with:
-          tag_name: ${{env.WRT_PREFIX}}-owrt-${{env.WRT_DATE}}
+          name: ${{env.WRT_DEVICE}}-squashfs-sysupgrade-${{env.WRT_DATE}}
+          tag_name: ${{env.WRT_DEVICE}}-squashfs-sysupgrade-${{env.WRT_TAG_DATE}}
           files: |
             ./wrt/upload/*.*
           body: |
