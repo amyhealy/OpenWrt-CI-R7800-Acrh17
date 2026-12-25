@@ -367,12 +367,8 @@ jobs:
             设备平台：${{env.WRT_TARGET}}/${{env.WRT_SUBTARGET}}
             固件配置：${{env.WRT_CONFIG}}
 
-            版本标识：${{env.WRT_FLAVOR}}（不含 Docker/容器相关组件）
-            内含 sysupgrade / factory 镜像，请按机型取用。
-
             源码：${{env.WRT_REPO}}
             分支：${{env.WRT_BRANCH}}
-            提交：${{env.WRT_HASH}}
 
             登录地址：${{env.WRT_IP}}
             登录密码：${{env.WRT_PW}}
@@ -380,15 +376,6 @@ jobs:
 
             内核版本：${{env.WRT_KVER}}
             插件列表：${{env.WRT_LIST}}
-
-            无线：使用源码默认配置（2.4G/5G 为 ImmortalWrt / ImmortalWrt-5G，
-            默认未设密码即开放网络）。首次登录后请在「网络 → 无线」自行设置 SSID 与密码。
-
-            ----
-            R7800：原厂固件刷 ${{env.WRT_PREFIX}}-squashfs-factory-owrt-${{env.WRT_DATE}}.img；
-            已刷 OpenWrt 用 ${{env.WRT_PREFIX}}-squashfs-sysupgrade-owrt-${{env.WRT_DATE}}.bin。
-            ACRH17：用 ${{env.WRT_PREFIX}}-squashfs-sysupgrade-owrt-${{env.WRT_DATE}}.bin
-            （不再随 Release 提供 initramfs 过渡镜像）。
 
   cache-rollover:
     name: Roll cache generations
