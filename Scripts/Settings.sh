@@ -664,3 +664,85 @@ then
 else
 	echo "::warning::menu order: patch failed; service entries keep upstream order"
 fi
+
+# 状态页 DHCP 租约按 IPv4 地址数值排序
+# ---------------------------------------------------------------------------
+#LuCI 主界面（状态 → 概览）的「DHCP 租约」由 luci-mod-status 的 40_dhcp.js 渲染，
+#它直接按 luci-rpc getDHCPLeases 返回顺序展示（dnsmasq/odhcpd 的分配顺序），
+#不是 IPv4 顺序。这里在 renderLeases() 里把 DHCPv4 租约复制一份后按 IPv4 数值
+#升序排列（192.168.10.2 在 192.168.10.10 之前，不按字符串比较）；地址缺失或
+#非法的租约排最后并保持相对顺序。
+#只改状态概览页；「网络 → DHCP/DNS」设置页(luci-mod-network/dhcp.js)不受影响。
+DHCP_LEASES_JS=$(find ./feeds/luci -path '*luci-mod-status/htdocs/luci-static/resources/view/status/include/40_dhcp.js' 2>/dev/null | head -n 1)
+if [ -n "$DHCP_LEASES_JS" ]; then
+	if python3 - "$DHCP_LEASES_JS" <<'PYEOF'
+import sys
+
+p = sys.argv[1]
+src = open(p, encoding='utf-8').read()
+
+if 'sortLeasesByIPv4' in src:
+    print("dhcp leases: IPv4 sort already applied, skipped (%s)" % p)
+    raise SystemExit(0)
+
+helpers = """/* DHCPv4 租约按 IPv4 地址数值升序显示（192.168.10.2 在 192.168.10.10 之前）；
+ * 地址缺失或非法的租约排在最后，互不改变相对顺序。 */
+function ipv4LeaseSortKey(lease) {
+\tconst m = String((lease && lease.ipaddr) || '').trim().match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+
+\tif (!m)
+\t\treturn null;
+
+\tconst o = m.slice(1).map(Number);
+
+\tif (o.some(n => n > 255))
+\t\treturn null;
+
+\treturn ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
+}
+
+function sortLeasesByIPv4(a, b) {
+\tconst ka = ipv4LeaseSortKey(a), kb = ipv4LeaseSortKey(b);
+
+\tif (ka == null || kb == null)
+\t\treturn ka == null ? (kb == null ? 0 : 1) : -1;
+
+\treturn ka - kb;
+}
+
+return baseclass.extend({"""
+
+pairs = [
+("""return baseclass.extend({
+\ttitle: _('DHCP Leases'),
+""",
+ helpers + """
+\ttitle: _('DHCP Leases'),
+"""),
+("""\trenderLeases(leaseinfo, hosts, macaddr) {
+\t\tconst leases4 = leaseinfo.dhcp_leases4;
+""",
+ """\trenderLeases(leaseinfo, hosts, macaddr) {
+\t\tconst leases4 = [...leaseinfo.dhcp_leases4].sort(sortLeasesByIPv4);
+"""),
+]
+
+for old, new in pairs:
+    n = src.count(old)
+    if n != 1:
+        raise SystemExit("ERROR: 40_dhcp.js anchor found %d times, expected 1:\n%s" % (n, old))
+
+for old, new in pairs:
+    src = src.replace(old, new)
+
+open(p, 'w', encoding='utf-8', newline='').write(src)
+print("dhcp leases: Active DHCPv4 Leases sorted by IPv4 address (%s)" % p)
+PYEOF
+	then
+		echo "dhcp leases: status page Active DHCPv4 Leases sorted by IPv4 address"
+	else
+		echo "::warning::dhcp leases: 40_dhcp.js anchor drifted; IPv4 sort skipped"
+	fi
+else
+	echo "::warning::dhcp leases: 40_dhcp.js not found under feeds/luci; IPv4 sort skipped"
+fi
