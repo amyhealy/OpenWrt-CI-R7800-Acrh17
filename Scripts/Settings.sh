@@ -840,3 +840,215 @@ PYEOF
 else
 	echo "::warning::dhcp leases: 40_dhcp.js not found under feeds/luci; IPv4 sort skipped"
 fi
+# ---------------------------------------------------------------------------
+# 状态页「已连接站点」排序：先按接入点名称，再按主机 IPv4 数值
+# ---------------------------------------------------------------------------
+#LuCI 主界面（状态 → 概览）的「已连接站点」由 luci-mod-status 的 60_wifi.js
+#渲染，原来按 getWifiNetworks() 的网络顺序、网络内再按 MAC 排序。这里把每行
+#附上「接入点名称 + 主机 IPv4」排序键后重排：接入点名称升序，同名接入点之间
+#按 IPv4 数值升序（192.168.10.2 在 192.168.10.10 之前）；名称或地址缺失、
+#地址非法的行排在最后。
+WIFI_STATIONS_JS=$(find ./feeds/luci -path '*luci-mod-status/htdocs/luci-static/resources/view/status/include/60_wifi.js' 2>/dev/null | head -n 1)
+if [ -n "$WIFI_STATIONS_JS" ]; then
+	if python3 - "$WIFI_STATIONS_JS" <<'PYEOF'
+import sys
+
+p = sys.argv[1]
+src = open(p, encoding='utf-8').read()
+
+if 'assocIPv4SortKey' in src:
+    print("wifi stations: AP/IPv4 sort already applied, skipped (%s)" % p)
+    raise SystemExit(0)
+
+helpers = """/* 已连接站点排序：先按接入点名称，再按主机 IPv4 数值升序；
+ * 接入点名称缺失、IPv4 缺失或非法的排在最后。 */
+function assocNetworkName(net) {
+\treturn String((net && (net.getActiveSSID() || net.getActiveBSSID() || net.getIfname())) || '').trim();
+}
+
+function assocIPv4SortKey(ip) {
+\tconst m = String(ip || '').trim().match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+
+\tif (!m)
+\t\treturn null;
+
+\tconst o = m.slice(1).map(Number);
+
+\tif (o.some(n => n > 255))
+\t\treturn null;
+
+\treturn ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
+}
+
+return baseclass.extend({"""
+
+pairs = [
+("""return baseclass.extend({""", helpers),
+("""\t\tconst rows = [];
+
+\t\tfor (let i = 0; i < networks.length; i++) {""",
+ """\t\tconst rowEntries = [];
+
+\t\tfor (let i = 0; i < networks.length; i++) {"""),
+("""\t\t\t\trows.push(row);""",
+ """\t\t\t\trowEntries.push({
+\t\t\t\t\trow: row,
+\t\t\t\t\tnetwork: assocNetworkName(networks[i]),
+\t\t\t\t\tifname: String(networks[i].getIfname() || ''),
+\t\t\t\t\tipv4: assocIPv4SortKey(ipv4),
+\t\t\t\t\tmac: String(bss.mac || '')
+\t\t\t\t});"""),
+("""\t\tcbi_update_table(assoclist, rows, E('em', _('No information available')));""",
+ """\t\trowEntries.sort((a, b) => {
+\t\t\tif (a.network !== b.network) {
+\t\t\t\tif (!a.network)
+\t\t\t\t\treturn 1;
+\t\t\t\tif (!b.network)
+\t\t\t\t\treturn -1;
+
+\t\t\t\tconst c = a.network.localeCompare(b.network, undefined, { numeric: true, sensitivity: 'base' });
+\t\t\t\tif (c)
+\t\t\t\t\treturn c;
+\t\t\t}
+
+\t\t\tif (a.ipv4 !== b.ipv4) {
+\t\t\t\tif (a.ipv4 == null)
+\t\t\t\t\treturn 1;
+\t\t\t\tif (b.ipv4 == null)
+\t\t\t\t\treturn -1;
+
+\t\t\t\treturn a.ipv4 - b.ipv4;
+\t\t\t}
+
+\t\t\tconst c = a.ifname.localeCompare(b.ifname, undefined, { numeric: true, sensitivity: 'base' });
+\t\t\treturn c || a.mac.localeCompare(b.mac);
+\t\t});
+
+\t\tcbi_update_table(assoclist, rowEntries.map(e => e.row), E('em', _('No information available')));"""),
+]
+
+for old, new in pairs:
+    n = src.count(old)
+    if n != 1:
+        raise SystemExit("ERROR: 60_wifi.js anchor found %d times, expected 1:\n%s" % (n, old))
+
+for old, new in pairs:
+    src = src.replace(old, new)
+
+open(p, 'w', encoding='utf-8', newline='').write(src)
+print("wifi stations: Associated Stations sorted by AP name then IPv4 (%s)" % p)
+PYEOF
+	then
+		echo "wifi stations: status page Associated Stations sorted by AP name then IPv4"
+	else
+		echo "::warning::wifi stations: 60_wifi.js anchor drifted; AP/IPv4 sort skipped"
+	fi
+else
+	echo "::warning::wifi stations: 60_wifi.js not found under feeds/luci; AP/IPv4 sort skipped"
+fi
+
+# ---------------------------------------------------------------------------
+# wifihistory 排序：已连接优先，再按网络名称、主机 IPv4 数值
+# ---------------------------------------------------------------------------
+#WIFI 客户端历史记录（服务 → WIFI客户端历史记录）由 luci-app-wifihistory 的
+#wifihistory.js 渲染，原来只按「已连接优先 + 最近出现时间」排序。这里改为：
+#已连接行仍排在前面；组内先按网络名称（SSID）升序，同名网络之间再按主机
+#IPv4 数值升序；名称或地址缺失、地址非法的行排在最后，最后用最近出现时间兜底。
+WIFI_HISTORY_JS=$(find ./feeds/luci -path '*luci-app-wifihistory/htdocs/luci-static/resources/view/status/wifihistory.js' 2>/dev/null | head -n 1)
+if [ -n "$WIFI_HISTORY_JS" ]; then
+	if python3 - "$WIFI_HISTORY_JS" <<'PYEOF'
+import sys
+
+p = sys.argv[1]
+src = open(p, encoding='utf-8').read()
+
+if 'compareHistoryStations' in src:
+    print("wifihistory: network/IPv4 sort already applied, skipped (%s)" % p)
+    raise SystemExit(0)
+
+helpers = """/* 历史记录排序：已连接优先，其次按接入网络名称，再按主机 IPv4 数值升序；
+ * 名称缺失、IPv4 缺失或非法的排在最后，最后按最近出现时间兜底。 */
+function historyNetworkName(station) {
+\treturn String((station && station.network) || '').trim();
+}
+
+function historyIPv4SortKey(ip) {
+\tconst m = String(ip || '').trim().match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+
+\tif (!m)
+\t\treturn null;
+
+\tconst o = m.slice(1).map(Number);
+
+\tif (o.some(n => n > 255))
+\t\treturn null;
+
+\treturn ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
+}
+
+function compareHistoryStations(a, b) {
+\tif (a.connected !== b.connected)
+\t\treturn a.connected ? -1 : 1;
+
+\tconst na = historyNetworkName(a), nb = historyNetworkName(b);
+
+\tif (na !== nb) {
+\t\tif (!na)
+\t\t\treturn 1;
+\t\tif (!nb)
+\t\t\treturn -1;
+
+\t\tconst c = na.localeCompare(nb, undefined, { numeric: true, sensitivity: 'base' });
+\t\tif (c)
+\t\t\treturn c;
+\t}
+
+\tconst ka = historyIPv4SortKey(a.ipv4), kb = historyIPv4SortKey(b.ipv4);
+
+\tif (ka !== kb) {
+\t\tif (ka == null)
+\t\t\treturn 1;
+\t\tif (kb == null)
+\t\t\treturn -1;
+
+\t\treturn ka - kb;
+\t}
+
+\tconst d = (b.last_seen || 0) - (a.last_seen || 0);
+\treturn d || String(a.mac || '').localeCompare(String(b.mac || ''));
+}
+
+return view.extend({"""
+
+pairs = [
+("""return view.extend({""", helpers),
+("""\t\t/* Sort connected stations first, then by most recently seen */
+\t\tstations.sort((a, b) => {
+\t\t\tif (a.connected !== b.connected)
+\t\t\t\treturn a.connected ? -1 : 1;
+
+\t\t\treturn (b.last_seen || 0) - (a.last_seen || 0);
+\t\t});""",
+ """\t\t/* 已连接优先，再按网络名称、主机 IPv4 数值排序 */
+\t\tstations.sort(compareHistoryStations);"""),
+]
+
+for old, new in pairs:
+    n = src.count(old)
+    if n != 1:
+        raise SystemExit("ERROR: wifihistory.js anchor found %d times, expected 1:\n%s" % (n, old))
+
+for old, new in pairs:
+    src = src.replace(old, new)
+
+open(p, 'w', encoding='utf-8', newline='').write(src)
+print("wifihistory: stations sorted by network name then IPv4 (%s)" % p)
+PYEOF
+	then
+		echo "wifihistory: Station History sorted by network name then IPv4"
+	else
+		echo "::warning::wifihistory: wifihistory.js anchor drifted; network/IPv4 sort skipped"
+	fi
+else
+	echo "::warning::wifihistory: wifihistory.js not found under feeds/luci; network/IPv4 sort skipped"
+fi
