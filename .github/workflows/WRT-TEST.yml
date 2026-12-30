@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 VIKINGYFY
+
+#CI项目：手动测试，默认只出配置文件不编译
+name: WRT-TEST
+
+#CI计划
+on:
+  #手动编译
+  workflow_dispatch:
+    inputs:
+      CONFIG:
+        default: 'IPQ806X-R7800'
+        required: true
+        type: choice
+        options:
+          - IPQ806X-R7800
+          - IPQ40XX-ACRH17
+      SOURCE:
+        default: 'immortalwrt/immortalwrt'
+        required: true
+        type: choice
+        options:
+          - immortalwrt/immortalwrt
+          - VIKINGYFY/immortalwrt
+      BRANCH:
+        default: 'master'
+        required: true
+        type: string
+      PACKAGE:
+        description: '手动追加插件，多个用\n隔开。'
+        required: false
+        type: string
+      TEST:
+        description: '仅输出配置文件，不编译固件。'
+        default: true
+        required: true
+        type: boolean
+
+#CI权限
+permissions: write-all
+
+#CI任务
+jobs:
+  config:
+    name: ${{inputs.CONFIG}}
+    #调用公用编译核心 WRT-CORE.yml
+    uses: ./.github/workflows/WRT-CORE.yml
+    with:
+      #编译配置
+      WRT_CONFIG: ${{inputs.CONFIG}}
+      #默认主题
+      WRT_THEME: argon
+      #默认主机名（与主工作流一致：ipq806x=r7800 / ipq40xx=Acrh17；TEST 只出配置，取哪个都不影响）
+      WRT_NAME: ${{ contains(inputs.CONFIG, 'IPQ806X') && 'r7800' || 'Acrh17' }}
+      #无线使用源码默认配置，不再注入 SSID/密码，入参保留仅为兼容 WRT-CORE 签名
+      WRT_SSID: ''
+      WRT_WORD: ''
+      #默认地址
+      WRT_IP: 192.168.10.1
+      #默认密码，仅作提示，修改无用
+      WRT_PW: 无
+      #源码链接
+      WRT_REPO: https://github.com/${{inputs.SOURCE}}.git
+      #源码分支
+      WRT_BRANCH: ${{inputs.BRANCH}}
+      #源码名称
+      WRT_SOURCE: ${{inputs.SOURCE}}
+      #插件调整
+      WRT_PACKAGE: ${{inputs.PACKAGE}}
+      #仅输出配置文件
+      WRT_TEST: ${{inputs.TEST}}

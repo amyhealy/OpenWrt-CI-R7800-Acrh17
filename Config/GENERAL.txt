@@ -1,0 +1,125 @@
+#通用编译配置（R7800 / ACRH17 共用）
+#设备相关部分（target / 设备列表 / 无线固件）在各自 Config/IPQ806X-R7800.txt、Config/IPQ40XX-ACRH17.txt 里
+
+#Luci 与语言
+CONFIG_PACKAGE_luci=y
+CONFIG_LUCI_LANG_zh_Hans=y
+CONFIG_PACKAGE_luci-compat=y
+CONFIG_PACKAGE_luci-lua-runtime=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-package-manager=y
+
+#主题 argon
+#luci-theme-argon v2.4.8 + luci-app-argon-config v2.5.0-beta.1，直接取自
+#amyhealy/packages（见 Scripts/Packages.sh）；配色/壁纸/透明度/默认主题都在包内。
+CONFIG_PACKAGE_luci-theme-argon=y
+CONFIG_PACKAGE_luci-app-argon-config=y
+#去除 Vantage 主题与仪表盘，默认主题固定为 Argon
+CONFIG_PACKAGE_luci-theme-vantage=n
+CONFIG_PACKAGE_luci-app-vantage=n
+CONFIG_PACKAGE_luci-app-vantage-aps=n
+CONFIG_PACKAGE_luci-app-vantage-traffic=n
+
+#nodocker：容器相关组件全部关闭
+#R7800 / ACRH17 都是 128M NAND，docker 那套既装不下也跑不动
+CONFIG_PACKAGE_docker=n
+CONFIG_PACKAGE_dockerd=n
+CONFIG_PACKAGE_containerd=n
+CONFIG_PACKAGE_runc=n
+CONFIG_PACKAGE_luci-app-dockerman=n
+CONFIG_PACKAGE_luci-app-docker=n
+
+#插件清单（按需求保留）
+CONFIG_PACKAGE_luci-app-autoreboot=y
+CONFIG_PACKAGE_luci-app-cifs-mount=y
+CONFIG_PACKAGE_luci-app-ddnsto=y
+CONFIG_PACKAGE_luci-app-samba4=y
+CONFIG_PACKAGE_luci-app-upnp=y
+CONFIG_PACKAGE_luci-app-usb-printer=y
+#master(6.18) 的 kmod-usb-printer 依赖 hardware-support 里的 printer-support 门控
+#（usb.mk 里写的是 DEPENDS:=printer-support，不带 + 不会自动选中）；不显式启用
+#会把 kmod-usb-printer 连同 luci-app-usb-printer 一起被 defconfig 丢掉
+CONFIG_PACKAGE_printer-support=y
+CONFIG_PACKAGE_p910nd=y
+CONFIG_PACKAGE_kmod-usb-printer=y
+CONFIG_PACKAGE_luci-app-vsftpd=y
+CONFIG_PACKAGE_luci-app-wifihistory=y
+CONFIG_PACKAGE_luci-app-wol=y
+CONFIG_PACKAGE_luci-app-zerotier=y
+
+#nlbwmon：按 conntrack 逐终端累计流量
+#luci-app-nlbwmon 与 nlbwmon 本体均取自 amyhealy/packages（含协议表、每日流量
+#柱状图、最后一次连接等定制），两个都显式钉住，避免 defconfig 把本体丢掉。
+CONFIG_PACKAGE_luci-app-nlbwmon=y
+CONFIG_PACKAGE_nlbwmon=y
+CONFIG_PACKAGE_luci-app-vnstat2=y
+CONFIG_PACKAGE_vnstat2=y
+
+#代理类插件（体积大，ACRH17 的镜像上限已在 Scripts/Settings.sh 里按真实 ubi 放开）
+#homeproxy 用 VIKINGYFY/packages 的 AI Edition：Scripts/Packages.sh 会把 feeds 里的
+#luci-app-homeproxy 与 sing-box 一起换掉（前端要求 sing-box >= 1.15，内核还带
+#native-tools 补丁），这里把内核一起钉住，避免 defconfig 按 feeds 的老关系改写。
+CONFIG_PACKAGE_luci-app-homeproxy=y
+CONFIG_PACKAGE_sing-box=y
+CONFIG_PACKAGE_kmod-nft-queue=y
+CONFIG_PACKAGE_luci-app-passwall=n
+CONFIG_PACKAGE_luci-app-openlist=m
+CONFIG_PACKAGE_luci-app-qbittorrent=m
+
+#仅编成插件包（=m：只生成 .apk 供打包，不写进固件镜像）
+#这些包不进固件，但要在编译时产出并随 Release 的 plugins-*.zip 一起发布，
+#所以前后端成对显式列出；openclash / ddns-go / vlmcsd 此前已从固件插件清单里移除。
+CONFIG_PACKAGE_luci-app-ddns-go=m
+CONFIG_PACKAGE_ddns-go=m
+CONFIG_PACKAGE_luci-app-openclash=m
+CONFIG_PACKAGE_luci-app-vlmcsd=m
+CONFIG_PACKAGE_vlmcsd=m
+CONFIG_PACKAGE_openlist=m
+CONFIG_PACKAGE_qbittorrent=m
+
+#SMB 走 samba4：服务端与内核态支持由 luci-app-samba4 的依赖带出，
+#ksmbd 那一套（luci-app-ksmbd + kmod-fs-ksmbd）不再编
+CONFIG_PACKAGE_luci-app-ksmbd=n
+CONFIG_PACKAGE_kmod-fs-ksmbd=n
+
+#USB 存储 / 文件系统
+CONFIG_PACKAGE_kmod-usb-storage=y
+CONFIG_PACKAGE_kmod-usb-storage-uas=y
+CONFIG_PACKAGE_kmod-usb3=y
+CONFIG_PACKAGE_kmod-fs-vfat=y
+CONFIG_PACKAGE_kmod-fs-exfat=y
+CONFIG_PACKAGE_kmod-fs-ntfs3=y
+CONFIG_PACKAGE_kmod-usb-net-rtl8152=y
+CONFIG_PACKAGE_block-mount=y
+CONFIG_PACKAGE_kmod-fs-ext4=y
+CONFIG_PACKAGE_e2fsprogs=y
+CONFIG_PACKAGE_dosfstools=y
+CONFIG_PACKAGE_exfat-mkfs=y
+CONFIG_PACKAGE_exfat-fsck=y
+CONFIG_PACKAGE_usbutils=y
+CONFIG_PACKAGE_lsblk=y
+
+#网络与调试
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-nft-fullcone=y
+CONFIG_PACKAGE_kmod-bonding=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_ca-bundle=y
+CONFIG_PACKAGE_ca-certificates=y
+CONFIG_PACKAGE_openssh-sftp-server=y
+CONFIG_PACKAGE_htop=y
+CONFIG_PACKAGE_iperf3=y
+CONFIG_PACKAGE_tcpdump=y
+#CPU 跑分：coremark（ipkg postinst/uci-defaults 会注册 cron，每天 04:00
+#跑一次 /etc/coremark.sh，结果写进 /etc/bench.log）
+CONFIG_PACKAGE_coremark=y
+
+#参数调整
+CONFIG_CCACHE=y
+CONFIG_DEVEL=y
+CONFIG_TARGET_MULTI_PROFILE=y
+CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
