@@ -1,0 +1,28 @@
+# OpenWrt-CI-r7800-acrh17
+
+基于 GitHub Actions 的云编译项目：为 **Netgear R7800** 和 **ASUS RT-ACRH17** 出 ImmortalWrt 固件，**不含 Docker / 容器组件**（nodocker）。
+
+源码：`https://github.com/immortalwrt/immortalwrt.git`，分支 `master`（内核 Linux 6.18，随上游更新）。
+
+## 设备对照
+
+| 设备 | target / subtarget | 配置符号 | 无线 |
+| --- | --- | --- | --- |
+| Netgear Nighthawk X4S R7800 | `ipq806x/generic` | `netgear_r7800` | QCA9984 ×2（2.4G/5G 各一路，ath10k-ct） |
+| ASUS RT-ACRH17 | `ipq40xx/generic` | `asus_rt-ac42u` | QCA4019（2.4G）+ QCA9984（5G） |
+
+ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / RT-AC2200 是同一块板子），固件文件名里出现 `asus_rt-ac42u` 是正常的。
+
+
+## 自定义插件来源
+
+所有启用的定制插件直接从 [amyhealy/packages](https://github.com/amyhealy/packages)（`main` 分支）获取，本项目不再保存插件源码副本或编译期字符串补丁：
+
+- 构建时 `Scripts/Packages.sh` 克隆 `amyhealy/packages`，自动把顶层每个含 `Makefile` 的包目录复制到 `./package/<包名>`，并删除上游 feeds 里的同名包，避免重复定义。
+- 当前包含：`luci-theme-argon`、`luci-app-argon-config`、`nlbwmon`、`luci-app-nlbwmon`、`luci-app-wifihistory`、`vnstat2`、`luci-app-vnstat2`。以后往 packages 仓库新增插件会自动编入，无需改动本项目。
+- `Scripts/Packages.sh` 仍单独处理不在 packages 仓库里的外部源：DDNSTO（linkease）与 homeproxy + sing-box（VIKINGYFY/packages AI Edition）。
+- `Scripts/Settings.sh` 只保留仓库外的构建调整：默认 IP/主机名、cpufreq 裁剪、ACRH17 镜像上限、服务菜单排序（homeproxy/wol/upnp/ddnsto）、状态页 DHCP 租约排序与「已连接站点」phy/ap 排序（`40_dhcp.js`、`60_wifi.js`、`wireless.js`）。
+
+## 致谢
+
+项目骨架来自 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker)，上游为 [VIKINGYFY/openwrt-ci](https://github.com/vikingyfy/openwrt-ci)，MIT 许可。
