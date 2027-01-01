@@ -23,6 +23,10 @@ ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / R
 - `Scripts/Packages.sh` 仍单独处理不在 packages 仓库里的外部源：DDNSTO（linkease）与 homeproxy + sing-box（VIKINGYFY/packages AI Edition）。
 - `Scripts/Settings.sh` 只保留仓库外的构建调整：默认 IP/主机名、cpufreq 裁剪、ACRH17 镜像上限、服务菜单排序（homeproxy/wol/upnp/ddnsto）、状态页 DHCP 租约排序与「已连接站点」phy/ap 排序（`40_dhcp.js`、`60_wifi.js`、`wireless.js`），以及 HomeProxy 的 MetaCubeXD 面板与 Clash API 适配。
 
+## Release 标签
+
+Release 的 tag 为 `YYMMDD-排序位-HHMMSS-设备名`（如 `270101-2-100734-R7800`、`270101-1-095842-Acrh17`），按名称倒序展示即先按日期倒序；同一天内按排序位倒序排列设备：`AthenaNoDocker`(5) → `AthenaDocker`(4) → `ZNM2&360V6`(3) → `R7800`(2) → `Acrh17`(1)，同一设备再按时间倒序。
+
 ## 致谢
 
 项目骨架来自 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker)，上游为 [VIKINGYFY/openwrt-ci](https://github.com/vikingyfy/openwrt-ci)，MIT 许可。

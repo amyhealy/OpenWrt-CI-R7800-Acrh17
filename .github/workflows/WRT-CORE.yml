@@ -137,8 +137,17 @@ jobs:
             echo "WRT_TARGET=$WRT_TARGET"
             echo "WRT_FLAVOR=$WRT_FLAVOR"
             echo "WRT_DEVICE=$WRT_DEVICE"
-            # tag 以「YYMMDD-HHMMSS-设备」命名：GitHub 按标签名降序展示时严格按时间倒序
-            echo "WRT_TAG=$WRT_DAY-$WRT_TIME-$WRT_DEVICE"
+            # tag 以「YYMMDD-排序位-HHMMSS-设备」命名：日期倒序优先，同一天内按排序位倒序：
+            # AthenaNoDocker(5) → AthenaDocker(4) → ZNM2&360V6(3) → R7800(2) → Acrh17(1)，未知设备为 0。
+            case "$WRT_DEVICE" in
+              AthenaNoDocker) WRT_ORDER=5 ;;
+              AthenaDocker) WRT_ORDER=4 ;;
+              "ZNM2&360V6") WRT_ORDER=3 ;;
+              R7800) WRT_ORDER=2 ;;
+              Acrh17) WRT_ORDER=1 ;;
+              *) WRT_ORDER=0 ;;
+            esac
+            echo "WRT_TAG=$WRT_DAY-$WRT_ORDER-$WRT_TIME-$WRT_DEVICE"
             echo "WRT_PREFIX=$WRT_PREFIX"
             echo "WRT_KVER=none"
             echo "WRT_LIST=none"
