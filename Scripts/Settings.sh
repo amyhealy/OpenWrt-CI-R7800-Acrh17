@@ -682,3 +682,64 @@ with open(path, 'w', encoding='utf-8', newline='') as f:
     f.write(src)
 print('homeproxy: update_resources.sh skips official dashboard overwrite when MetaCubeXD is present')
 PY_HP_KEEP_MCXD
+
+# HomeProxy 资源管理去掉「仪表盘」条目（面板固定使用随固件打包的 MetaCubeXD）
+python3 - "$HP_DIR" <<'PY_HP_NO_DASHBOARD' || exit 1
+import os, sys
+
+base = sys.argv[1]
+status_js = os.path.join(base, 'htdocs/luci-static/resources/view/homeproxy/status.js')
+luci_hp = os.path.join(base, 'root/usr/share/rpcd/ucode/luci.homeproxy')
+update_sh = os.path.join(base, 'root/etc/homeproxy/scripts/update_resources.sh')
+
+def read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
+
+def write(path, text):
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        f.write(text)
+
+src = read(status_js)
+if "{type:'dashboard',name:_('Dashboard')}" in src:
+    src = src.replace(",{type:'dashboard',name:_('Dashboard')}", '', 1)
+    if "{type:'dashboard'" in src:
+        raise SystemExit('homeproxy: status.js dashboard row removal failed')
+    write(status_js, src)
+elif 'const resources=[' not in src or "{type:'dashboard'" in src:
+    raise SystemExit('homeproxy: status.js dashboard resource anchor not found')
+print('homeproxy: status.js resource table no longer lists Dashboard')
+
+src = read(luci_hp)
+if 'sing-box-dashboard' in src:
+    old = ("\t},\n"
+           "\tdashboard: {\n"
+           "\t\tsource: 'https://codeload.github.com/SagerNet/sing-box-dashboard/zip/refs/heads/gh-pages',\n"
+           "\t\tversion: `${HP_DIR}/dashboard/dashboard.ver`\n"
+           "\t}\n"
+           "};")
+    if src.count(old) != 1:
+        raise SystemExit('homeproxy: luci.homeproxy dashboard resource anchor not found')
+    src = src.replace(old, "\t}\n};", 1)
+    if 'sing-box-dashboard' in src:
+        raise SystemExit('homeproxy: luci.homeproxy dashboard resource removal failed')
+    write(luci_hp, src)
+print('homeproxy: luci.homeproxy resources_get no longer exposes dashboard')
+
+src = read(update_sh)
+guarded = ("if [ ! -f \"$DASHBOARD_DIR/.metacubexd-custom\" ]; then\n"
+           "\tupdate_resource dashboard \"$DASHBOARD_SOURCE\" \"$DASHBOARD_VERSION_URL\"\n"
+           "fi")
+direct = 'update_resource dashboard "$DASHBOARD_SOURCE" "$DASHBOARD_VERSION_URL"'
+comment = '# dashboard 不再由 HomeProxy 资源管理更新（面板使用随固件打包的 MetaCubeXD）'
+if guarded in src:
+    src = src.replace(guarded, comment, 1)
+elif direct in src:
+    src = src.replace(direct, comment, 1)
+elif comment not in src:
+    raise SystemExit('homeproxy: update_resources.sh dashboard update anchor not found')
+if '\nupdate_resource dashboard ' in src or '\tupdate_resource dashboard ' in src:
+    raise SystemExit('homeproxy: update_resources.sh dashboard update removal failed')
+write(update_sh, src)
+print('homeproxy: update_resources.sh no longer updates the dashboard')
+PY_HP_NO_DASHBOARD
