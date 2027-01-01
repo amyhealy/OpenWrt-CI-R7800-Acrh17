@@ -21,8 +21,12 @@ ACRH17 在 OpenWrt 里的机型名是 `asus_rt-ac42u`（RT-ACRH17 / RT-AC42U / R
 - 构建时 `Scripts/Packages.sh` 克隆 `amyhealy/packages`，自动把顶层每个含 `Makefile` 的包目录复制到 `./package/<包名>`，并删除上游 feeds 里的同名包，避免重复定义。
 - 当前包含：`luci-theme-argon`、`luci-app-argon-config`、`nlbwmon`、`luci-app-nlbwmon`、`luci-app-wifihistory`、`vnstat2`、`luci-app-vnstat2`。以后往 packages 仓库新增插件会自动编入，无需改动本项目。
 - `Scripts/Packages.sh` 仍单独处理不在 packages 仓库里的外部源：DDNSTO（linkease）与 homeproxy + sing-box（VIKINGYFY/packages AI Edition）。
-- `Scripts/Settings.sh` 只保留仓库外的构建调整：默认 IP/主机名、cpufreq 裁剪、ACRH17 镜像上限、服务菜单排序（homeproxy/wol/upnp/ddnsto）、状态页 DHCP 租约排序与「已连接站点」phy/ap 排序（`40_dhcp.js`、`60_wifi.js`、`wireless.js`）。
+- `Scripts/Settings.sh` 只保留仓库外的构建调整：默认 IP/主机名、cpufreq 裁剪、ACRH17 镜像上限、服务菜单排序（homeproxy/wol/upnp/ddnsto）、状态页 DHCP 租约排序与「已连接站点」phy/ap 排序（`40_dhcp.js`、`60_wifi.js`、`wireless.js`），以及 HomeProxy 的 MetaCubeXD 面板与 Clash API 适配。
 
 ## 致谢
 
 项目骨架来自 [amyhealy/OpenWRT-CI-nodocker](https://github.com/amyhealy/OpenWRT-CI-nodocker)，上游为 [VIKINGYFY/openwrt-ci](https://github.com/vikingyfy/openwrt-ci)，MIT 许可。
+
+## HomeProxy + MetaCubeXD
+
+HomeProxy 面板固定为 [MetaCubeXD](https://github.com/MetaCubeX/metacubexd) v1.281.1：`Scripts/Settings.sh` 在编译前把 `luci-app-homeproxy` 包内的 `/etc/homeproxy/dashboard` 换成 MetaCubeXD（官方 `compressed-dist.tgz`，校验 SHA256），并在 `generate_client.uc` 中启用 sing-box 原生 Clash REST API（`0.0.0.0:9090`，密钥复用 HomeProxy 的 Dashboard API 密钥），同时让 `update_resources.sh` 不再用 sing-box 官方面板覆盖。刷机后可在 LuCI 的 HomeProxy → 客户端设置 → Dashboard 点「打开面板」访问 `http://<设备IP>:<dashboard_port>/dashboard/`。

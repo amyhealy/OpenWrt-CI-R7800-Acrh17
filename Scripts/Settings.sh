@@ -555,3 +555,130 @@ PYEOF
 else
 	echo "::warning::wireless overview: wireless.js not found under feeds/luci; phy/ap rename + sort skipped"
 fi
+
+# HomeProxy + MetaCubeXD：面板换成 MetaCubeXD，并启用 sing-box 原生 Clash REST API
+# ---------------------------------------------------------------------------
+# homeproxy 包（VIKINGYFY/packages）自带的面板与 update_resources.sh 会在首次联网更新时
+# 覆盖 /etc/homeproxy/dashboard，且 generate_client.uc 只开 sing-box 原生 api，没有
+# MetaCubeXD 依赖的 Clash REST API（/proxies、/connections 等）。这里在编译前直接改
+# 包内文件，随固件一起打包：
+#   1) dashboard/ 替换为 MetaCubeXD v1.281.1（官方 compressed-dist.tgz，固定 SHA256），
+#      config.js 按当前访问主机名动态连接 9090，并写 .metacubexd-custom 作为标记；
+#   2) generate_client.uc 在启用面板时追加 experimental.clash_api（0.0.0.0:9090，
+#      secret 复用 dashboard_secret，允许跨域）；
+#   3) update_resources.sh 发现 .metacubexd-custom 后不再下载 sing-box 官方面板覆盖。
+# 面板入口：http://<设备IP>:<dashboard_port>/dashboard/（LuCI HomeProxy 的「打开面板」）。
+HP_DIR=""
+for _hp in ./package/luci-app-homeproxy ./package/packages/luci-app-homeproxy ./package/viking/luci-app-homeproxy; do
+	if [ -f "$_hp/root/etc/homeproxy/scripts/generate_client.uc" ]; then
+		HP_DIR="$_hp"
+		break
+	fi
+done
+if [ -z "$HP_DIR" ]; then
+	echo "!! homeproxy: package not found; MetaCubeXD dashboard NOT installed"
+	exit 1
+fi
+HP_ETC="$HP_DIR/root/etc/homeproxy"
+MCXD_VERSION="v1.281.1"
+MCXD_URL="https://github.com/MetaCubeX/metacubexd/releases/download/$MCXD_VERSION/compressed-dist.tgz"
+MCXD_SHA256="fc9da9bdeebfad817584379cb955d38188417a961e3ba2f0a345de1cdf9b0b1e"
+MCXD_ARCHIVE="$(mktemp)"
+if ! curl -fsSL --retry 3 --connect-timeout 10 "$MCXD_URL" -o "$MCXD_ARCHIVE"; then
+	echo "!! homeproxy: failed to download MetaCubeXD $MCXD_VERSION"
+	exit 1
+fi
+if ! echo "$MCXD_SHA256  $MCXD_ARCHIVE" | sha256sum -c - >/dev/null 2>&1; then
+	echo "!! homeproxy: MetaCubeXD archive checksum mismatch"
+	exit 1
+fi
+rm -rf "$HP_ETC/dashboard"
+mkdir -p "$HP_ETC/dashboard"
+if ! tar -xzf "$MCXD_ARCHIVE" -C "$HP_ETC/dashboard" --no-same-owner; then
+	echo "!! homeproxy: failed to extract MetaCubeXD $MCXD_VERSION"
+	exit 1
+fi
+rm -f "$MCXD_ARCHIVE"
+cat > "$HP_ETC/dashboard/config.js" <<'EOF_HP_MCXD'
+(function () {
+  var host = window.location.hostname;
+  if (host.indexOf(':') >= 0 && host.charAt(0) !== '[') host = '[' + host + ']';
+  var backend = window.location.protocol + '//' + host + ':9090';
+  window.__METACUBEXD_CONFIG__ = { defaultBackendURL: backend, githubToken: '' };
+})();
+EOF_HP_MCXD
+printf '%s\nsource=https://github.com/MetaCubeX/metacubexd/releases/tag/%s\n' "$MCXD_VERSION" "$MCXD_VERSION" > "$HP_ETC/dashboard/.metacubexd-custom"
+chmod -R a+rX "$HP_ETC/dashboard"
+if [ ! -s "$HP_ETC/dashboard/index.html" ] || [ ! -s "$HP_ETC/dashboard/config.js" ]; then
+	echo "!! homeproxy: MetaCubeXD dashboard files incomplete"
+	exit 1
+fi
+echo "homeproxy: MetaCubeXD $MCXD_VERSION installed into $HP_ETC/dashboard"
+
+# generate_client.uc 追加 experimental.clash_api（Clash REST API）
+python3 - "$HP_ETC/scripts/generate_client.uc" <<'PY_HP_CLASH_API' || exit 1
+import sys
+
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+
+if 'clash_api' in src:
+    print('homeproxy: clash_api already present')
+    raise SystemExit(0)
+
+anchor = "if (!ARGV[0] && system('mkdir -p ' + RUN_DIR) !== 0)"
+block = """/* 兼容 Clash API：为 MetaCubeXD 面板额外启用 sing-box 原生 Clash REST API（端口 9090） */
+if (dashboard_enabled) {
+\tconfig.experimental = {
+\t\tclash_api: {
+\t\t\texternal_controller: '0.0.0.0:9090',
+\t\t\tsecret: dashboard_secret ? dashboard_secret : '',
+\t\t\tdefault_mode: 'Rule',
+\t\t\taccess_control_allow_origin: ['*']
+\t\t}
+\t};
+}
+
+"""
+
+if src.count(anchor) != 1:
+    raise SystemExit('homeproxy: generate_client.uc anchor not found; clash_api NOT patched')
+
+src = src.replace(anchor, block + anchor, 1)
+if "external_controller: '0.0.0.0:9090'" not in src:
+    raise SystemExit('homeproxy: clash_api readback verification failed')
+
+with open(path, 'w', encoding='utf-8', newline='') as f:
+    f.write(src)
+print('homeproxy: clash_api (0.0.0.0:9090) patched into generate_client.uc')
+PY_HP_CLASH_API
+
+# update_resources.sh：存在 .metacubexd-custom 时跳过官方面板更新
+python3 - "$HP_ETC/scripts/update_resources.sh" <<'PY_HP_KEEP_MCXD' || exit 1
+import sys
+
+path = sys.argv[1]
+with open(path, encoding='utf-8') as f:
+    src = f.read()
+
+if '.metacubexd-custom' in src:
+    print('homeproxy: update_resources.sh already keeps MetaCubeXD')
+    raise SystemExit(0)
+
+old = 'update_resource dashboard "$DASHBOARD_SOURCE" "$DASHBOARD_VERSION_URL"'
+new = ('if [ ! -f "$DASHBOARD_DIR/.metacubexd-custom" ]; then\n'
+       '\tupdate_resource dashboard "$DASHBOARD_SOURCE" "$DASHBOARD_VERSION_URL"\n'
+       'fi')
+
+if src.count(old) != 1:
+    raise SystemExit('homeproxy: update_resources.sh anchor not found; dashboard keep-guard NOT patched')
+
+src = src.replace(old, new, 1)
+if '$DASHBOARD_DIR/.metacubexd-custom' not in src:
+    raise SystemExit('homeproxy: update_resources.sh readback verification failed')
+
+with open(path, 'w', encoding='utf-8', newline='') as f:
+    f.write(src)
+print('homeproxy: update_resources.sh skips official dashboard overwrite when MetaCubeXD is present')
+PY_HP_KEEP_MCXD
