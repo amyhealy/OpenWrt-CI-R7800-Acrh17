@@ -137,6 +137,8 @@ jobs:
             echo "WRT_TARGET=$WRT_TARGET"
             echo "WRT_FLAVOR=$WRT_FLAVOR"
             echo "WRT_DEVICE=$WRT_DEVICE"
+            # tag 以「YYMMDD-HHMMSS-设备」命名：GitHub 按标签名降序展示时严格按时间倒序
+            echo "WRT_TAG=$WRT_DAY-$WRT_TIME-$WRT_DEVICE"
             echo "WRT_PREFIX=$WRT_PREFIX"
             echo "WRT_KVER=none"
             echo "WRT_LIST=none"
@@ -360,7 +362,7 @@ jobs:
         uses: softprops/action-gh-release@master
         with:
           name: ${{env.WRT_DAY}}-${{env.WRT_DEVICE}}-${{env.WRT_TIME}}
-          tag_name: ${{env.WRT_DAY}}-${{env.WRT_DEVICE}}-${{env.WRT_TIME}}
+          tag_name: ${{env.WRT_TAG}}
           files: |
             ./wrt/upload/*.*
           body: |
